@@ -75,6 +75,7 @@ set(TEMPLATE_FRAME_EXAMPLES
     templates_frame_7_historic_roof_frames
     templates_frame_8_vernacular_wall_frames
     templates_frame_9_asian_and_skeleton_frames
+    templates_frame_10_takenaka_museum_frames
 )
 foreach(example IN LISTS TEMPLATE_FRAME_EXAMPLES)
     ADD_EXE(${example} examples/${example}.cpp)

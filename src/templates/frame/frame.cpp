@@ -11,9 +11,9 @@ namespace {
 int family_rank(const std::string& name) {
     if (name == "support" || name == "soseki" || name == "sill")
         return 0;
-    if (name == "column" || name == "hashira" || name == "cruck" || name == "stave")
+    if (name == "shinbashira" || name == "column" || name == "hashira" || name == "cruck" || name == "stave")
         return 1;
-    if (name == "nuki" || name == "engawa_deck" || name == "log")
+    if (name == "nuki" || name == "komai" || name == "engawa_deck" || name == "log")
         return 2;
     if (name == "daiwa" || name == "masu" || name == "brace")
         return 3;
@@ -21,15 +21,15 @@ int family_rank(const std::string& name) {
         return 4;
     if (name == "wall")
         return 5;
-    if (name == "hijiki" || name == "keta" || name == "wagoya_beam" || name == "igeta_beam" || name == "beam")
+    if (name == "hijiki" || name == "koryo" || name == "keta" || name == "wagoya_beam" || name == "igeta_beam" || name == "beam")
         return 6;
     if (name == "chord_bottom" || name == "collar" || name == "joist")
         return 7;
-    if (name == "post" || name == "wagoya_post" || name == "strut")
+    if (name == "kaerumata" || name == "post" || name == "wagoya_post" || name == "strut")
         return 8;
-    if (name == "hanegi" || name == "wagoya_purlin")
+    if (name == "odaruki" || name == "hanegi" || name == "wagoya_purlin")
         return 9;
-    if (name == "rafter" || name == "chord_top" || name == "kayaoi")
+    if (name == "sumigi" || name == "rafter" || name == "chord_top" || name == "kayaoi")
         return 10;
     if (name == "slab_top" || name == "slab")
         return 11;

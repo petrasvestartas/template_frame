@@ -93,6 +93,16 @@ int main() {
     const wood_frame::Frame forked_frame(wood_frame::FrameGuide(wood_frame::ForkedColumnFrame{}), "forked_column_skeleton");
     check_template(forked_frame, forked_frame.elements().size());
 
+    // Takenaka Carpentry Tools Museum structural masterworks
+    const wood_frame::Frame toshodaiji_frame(wood_frame::FrameGuide(wood_frame::ToshodaijiKondoFrame{}), "toshodaiji_kondo_section");
+    check_template(toshodaiji_frame, toshodaiji_frame.elements().size());
+    const wood_frame::Frame daibutsuyo_frame(wood_frame::FrameGuide(wood_frame::DaibutsuyoFrame{}), "daibutsuyo_sashihijiki_hall");
+    check_template(daibutsuyo_frame, daibutsuyo_frame.elements().size());
+    const wood_frame::Frame pagoda_frame(wood_frame::FrameGuide(wood_frame::FiveStoreyPagodaFrame{}), "horyuji_shinbashira_pagoda");
+    check_template(pagoda_frame, pagoda_frame.elements().size());
+    const wood_frame::Frame sukiya_frame(wood_frame::FrameGuide(wood_frame::SukiyaTeahouseFrame{}), "saan_sukiya_teahouse");
+    check_template(sukiya_frame, sukiya_frame.elements().size());
+
     std::cout << "frame_assembly: passed" << std::endl;
     return 0;
 }

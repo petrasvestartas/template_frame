@@ -249,6 +249,21 @@ int main() {
         );
         verify_frame("forked_column_skeleton", Frame(FrameGuide(ForkedColumnFrame{}), "forked_column_skeleton"));
 
+        // 10. Takenaka Carpentry Tools Museum (Kobe) structural masterworks.
+        verify_frame(
+            "toshodaiji_kondo_section",
+            Frame(FrameGuide(ToshodaijiKondoFrame{}), "toshodaiji_kondo_section")
+        );
+        verify_frame(
+            "daibutsuyo_sashihijiki_hall",
+            Frame(FrameGuide(DaibutsuyoFrame{}), "daibutsuyo_sashihijiki_hall")
+        );
+        verify_frame(
+            "horyuji_shinbashira_pagoda",
+            Frame(FrameGuide(FiveStoreyPagodaFrame{}), "horyuji_shinbashira_pagoda")
+        );
+        verify_frame("saan_sukiya_teahouse", Frame(FrameGuide(SukiyaTeahouseFrame{}), "saan_sukiya_teahouse"));
+
         std::cout << "frame checks passed" << std::endl;
         return 0;
     } catch (const std::exception& e) {

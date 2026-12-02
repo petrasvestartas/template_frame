@@ -537,6 +537,66 @@ struct ForkedColumnFrame {
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
+// Takenaka Carpentry Tools Museum Masterworks (Kobe — Nishioka, Ogawa, Nakamura)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Full-scale Nara Tempyō Buddhist hall cutaway section after the 7 m atrium model of **Tōshōdai-ji Kondō** (`唐招提寺金堂`, c. 781 CE) at Takenaka Carpentry Tools Museum: entasis columns, three-step *Wayō mitesaki* pierced by diagonal *odaruki* (`尾垂木`) tail rafters, *tsunagi-kōryō* & *daikōryō* (`大虹梁`) rainbow beams, solid *ita-kaerumata* (`板蟇股`) struts, and two-tier *fukudaruki* eaves.
+struct ToshodaijiKondoFrame {
+    double moya_span = 4800.0; // High central sanctuary (*moya*) span between inner *moya-bashira* columns.
+    double hisashi_span = 2600.0; // Flanking aisle / open *fukihanachi* colonnade span on both `-X` and `+X`.
+    double eaves_height = 3900.0; // Outer colonnade *daiwa* crown elevation.
+    double eave_overhang = 2650.0; // Deep two-tier *fukudaruki* eaves projection beyond outer colonnade.
+    int bents = 3; // Number of transverse structural bents (`>= 2`; `3` = 2-bay museum cutaway section).
+    double bay_spacing = 3600.0; // Longitudinal column bay spacing along Y.
+    double gable_overhang = 850.0; // Longitudinal purlin projection past end bents.
+    double column_size = 360.0; // Base/neck diameter `D` of barrel-entasis (*dōbari*) pillars.
+    double roof_pitch = 0.44; // Upper *moya* roof pitch.
+    double rafter_spacing = 400.0; // Spacing of *ji-daruki* and *hien-daruki* rafters along Y.
+};
+
+/// Kamakura *Daibutsuyō* (`大仏様`) penetrating-arm monumental frame after Chōgen's **Jōdo-ji Jōdodō** (1192) & **Tōdai-ji Nandaimon** (1199), featured in Takenaka Museum's *KIGUMI* exhibition: tall uninterrupted columns pierced directly through their trunks by multi-tier *sashi-hijiki* (`挿肘木`), *tōri-hijiki* (`通し肘木`), orthogonal *nuki* cages, and stacked *kōryō* rainbow beams.
+struct DaibutsuyoFrame {
+    double moya_span = 5000.0; // Central *moya* span between tall inner columns.
+    double aisle_span = 2400.0; // Flanking aisle span to outer perimeter columns.
+    double column_height = 5800.0; // Unbroken height of outer columns (inner columns rise with roof slope).
+    int sashi_tiers = 5; // Number of stacked *sashi-hijiki* bracket tiers piercing the column trunks (`3..6`).
+    double step_proj = 330.0; // Progressive outward cantilever step added per *sashi-hijiki* tier.
+    int bents = 3; // Number of transverse bents along Y (`>= 2`).
+    double bay_spacing = 3800.0; // Longitudinal bay spacing along Y.
+    double gable_overhang = 900.0; // Longitudinal purlin projection past end bents.
+    double column_size = 380.0; // Massive column trunk diameter `D`.
+    double roof_pitch = 0.42; // Exposed *keshō-yaneura* roof pitch.
+    double rafter_spacing = 420.0; // Spacing of exposed rafters along Y.
+};
+
+/// Multi-storey Japanese pagoda frame after Master Mitsuo Ogawa's **Hōryū-ji Gojūnotō** (`法隆寺五重塔`, c. 680 CE) structural model in Zone 1 of Takenaka Carpentry Tools Museum: mechanically decoupled central *shinbashira* (`心柱`) seismic mast on a *shinso* stone, optional ground *mokoshi* (`裳階`) pentice skirt, diminishing (*teigen*) stacked storeys, *kumohijiki* cloud brackets, and four-sided compound-mitered hip (*sumigi* `隅木`) roofs.
+struct FiveStoreyPagodaFrame {
+    int tiers = 5; // Number of stacked pagoda roof tiers (`3..5`; `5` = *Gojūnotō*).
+    double base_core_span = 3600.0; // Ground-storey 3-bay column ring width (`b_1`).
+    double top_diminution = 0.52; // Asuka ~50% top-to-bottom core diminution ratio (`b_top / b_1`).
+    double tier_height = 1720.0; // Structural storey-to-storey rise per tier.
+    double base_eave_overhang = 1750.0; // Ground-tier cantilevered eave projection beyond column ring.
+    bool mokoshi = true; // Adds Asuka-period ground-storey *mokoshi* (`裳階`) pentice skirt roof.
+    double shinbashira_size = 360.0; // Base width of the decoupled central *shinbashira* (`心柱`) mast.
+    double column_size = 230.0; // Ground-tier perimeter column width.
+    double roof_pitch = 0.45; // Slope of four-sided pagoda hipped eaves.
+    double rafter_spacing = 360.0; // Rafter spacing along each eave face.
+};
+
+/// Full-scale *sukiya-zukuri* teahouse skeleton model after **Daitoku-ji Gyokurin-in 'Sa-an'** (`大徳寺玉林院 蓑庵`, 1742) in Zone 6 of Takenaka Carpentry Tools Museum: slender *maruta* posts, S-curved central *nakabashira* (`中柱`) with hanging *sodekabe*, low *nijiriguchi* (`躙口`) entrance, exposed *take-komai* (`竹小舞`) bamboo wall-lath grid before clay plastering, and three-zone *shin-gyō-sō* (*kakekomi*, *hira*, *ochi*) ceiling under a cambered *matsu-maruta* log beam.
+struct SukiyaTeahouseFrame {
+    double width_x = 3180.0; // Transverse width across tea room and *tokonoma* alcove.
+    double length_y = 3640.0; // Longitudinal depth of the teahouse pavilion.
+    double eaves_height = 2280.0; // Intimate human-scale *sukiya* wall-plate height.
+    double post_size = 105.0; // Slender `3.5-sun` cedar post diameter.
+    double roof_pitch = 0.38; // Gentle *sukiya* gable roof pitch.
+    double eaves_overhang = 780.0; // Sheltering *dobisashi* eaves overhang over the *nijiriguchi*.
+    double gable_overhang = 520.0; // Gable verge overhang along Y.
+    bool komai_grid = true; // Exposes orthogonal *take-komai* bamboo wall-lath grids inside wall bays.
+    double rafter_spacing = 310.0; // Delicate *keshō-daruki* rafter spacing.
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
 // FrameGuide
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -598,6 +658,12 @@ public:
     explicit FrameGuide(const KakezukuriStageFrame& design, double offset_x = 0.0);
     explicit FrameGuide(const CruciformSkeletonFrame& design, double offset_x = 0.0);
     explicit FrameGuide(const ForkedColumnFrame& design, double offset_x = 0.0);
+
+    /// Takenaka Carpentry Tools Museum masterworks: Tōshōdai-ji Kondō section, *Daibutsuyō* penetrating-arm hall, Hōryū-ji 5-storey pagoda, and *Sa-an* *sukiya* teahouse skeleton.
+    explicit FrameGuide(const ToshodaijiKondoFrame& design, double offset_x = 0.0);
+    explicit FrameGuide(const DaibutsuyoFrame& design, double offset_x = 0.0);
+    explicit FrameGuide(const FiveStoreyPagodaFrame& design, double offset_x = 0.0);
+    explicit FrameGuide(const SukiyaTeahouseFrame& design, double offset_x = 0.0);
 
     /// Pinned base shoes of the frame.
     const std::vector<SupportSpec>& supports() const {
