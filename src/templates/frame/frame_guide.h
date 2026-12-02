@@ -46,6 +46,14 @@ struct PlateSpec {
     int stage = 0; // Assembly erection stage from bottom up.
 };
 
+/// Flared or prismatic bearing block (`masu`: `daito` or `makito`) of a stepped bracket frame (`kumimono`).
+struct BlockSpec {
+    Polyline bottom; // Closed bottom bearing loop.
+    Polyline top; // Closed top bearing loop.
+    std::string family = "masu"; // Element name and group family.
+    int stage = 0; // Assembly erection stage from bottom up.
+};
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Portal, Gable, Articulated & Tiered Frame Designs (Engel §3.2, pp. 186-193)
 // ═══════════════════════════════════════════════════════════════════════════
@@ -250,6 +258,84 @@ struct CrosswiseStackedBoxes {
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
+// Japanese Timber Frame Designs (Wagoya, Hanegi, Kumimono, Igeta)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Stepped Japanese post-and-beam roof frame (`wagoya`) over *hashira* columns with *keta* girders and sloped *taruki* rafters.
+struct WagoyaRoofFrame {
+    double span = 8400.0; // Main hall (*moya*) transverse clear span along X.
+    double engawa_aisle = 0.0; // Optional right-side *engawa* veranda aisle width along +X.
+    double eaves_height = 3400.0; // Rafter soffit datum above main column lines.
+    double roof_pitch = 0.48; // Rise-over-run slope (`tan(theta)`) of the gable roof.
+    int tiers = 2; // Stepped *koyazuka* / *hari* purlin tiers from eaves to ridge (`>= 1`).
+    int bents = 4; // Number of transverse bents along Y.
+    double bay_spacing = 3600.0; // Longitudinal spacing between bents (~2 *ken*).
+    double eaves_left = 1400.0; // Left *taruki* eave overhang past `x = 0`.
+    double eaves_right = 1600.0; // Right *taruki* eave overhang past outermost right column.
+    double gable_overhang = 900.0; // Longitudinal purlin and roof projection past end bents.
+    double column_size = 220.0; // Square *hashira* column width.
+    double beam_width = 200.0; // Width of *hari* tie beams and *keta* girders.
+    double beam_depth = 260.0; // Depth of main *hari* tie beams and *nokigeta* eave girders.
+    double purlin_size = 180.0; // Square width/depth of *moya* purlins and *munagi* ridgepole.
+    double rafter_width = 90.0; // Width of *taruki* common rafters.
+    double rafter_depth = 130.0; // Depth of *taruki* common rafters.
+    double rafter_spacing = 600.0; // Center-to-center spacing of *taruki* rafters along Y.
+};
+
+/// Cantilevered Japanese *hanegi* lever-beam eaves canopy bearing on longitudinal *keta* fulcrum girders over interior *hashira* columns.
+struct HanegiLeverFrame {
+    double spine_span = 3600.0; // Transverse spacing between the two interior *hashira* column rows.
+    double cantilever_left = 3200.0; // Left outward *hanegi* lever overhang (`>= 0`).
+    double cantilever_right = 3200.0; // Right outward *hanegi* lever overhang (`>= 0`).
+    double height = 3400.0; // Inner spine fulcrum soffit height.
+    double lever_pitch = 0.0; // Upward outward slope (`rise / run`); `> 0` adds upper *hanegi-osae* counterweight girder.
+    int bents = 3; // Number of column bents along Y.
+    double bay_spacing = 4200.0; // Longitudinal spacing between column bents.
+    int levers_per_bay = 2; // Subdivisions per bay for closely spaced *hanegi* lever beams (`>= 1`).
+    double gable_overhang = 900.0; // Longitudinal *keta* and purlin projection past end bents.
+    double column_size = 240.0; // Square *hashira* column width.
+    double keta_width = 220.0; // Width of longitudinal *keta* fulcrum and counterweight girders.
+    double keta_depth = 300.0; // Depth of longitudinal *keta* girders.
+    double lever_width = 160.0; // Width of *hanegi* lever beams.
+    double lever_root_depth = 320.0; // Depth of *hanegi* lever beams over the fulcrum spine.
+    double lever_tip_depth = 170.0; // Tapered depth of *hanegi* lever beams at outer eave tips.
+    double purlin_spacing = 1500.0; // Spacing of longitudinal roof battens/purlins on top of levers.
+};
+
+/// Stepped Japanese *kumimono* (*masugumi* / *tokyō*) corbel bracket pavilion stacking *daito*/*makito* blocks and half-lapped *hijiki* arms.
+struct KumimonoBracketFrame {
+    double bay_x = 4800.0; // Column bay span along X.
+    double bay_y = 4800.0; // Column bay span along Y.
+    int bays_x = 1; // Number of bays along X (`>= 1`).
+    int bays_y = 1; // Number of bays along Y (`>= 1`).
+    int steps = 2; // Number of outward corbel bracket tiers (`1`: *hitotesaki*, `2`: *futatesaki*, `3`: *mitesaki*).
+    double column_height = 3000.0; // Clear *hashira* shaft height from base shoe to *daito* capital.
+    double column_size = 260.0; // Square *hashira* width (`D`).
+    double step_projection = 400.0; // Horizontal outward corbel step (`de`) per tier.
+    double masu_height = 170.0; // Vertical height of *daito* and *makito* bearing blocks.
+    double hijiki_width = 160.0; // Width of *hijiki* bracket arms and top *keta* ring beams.
+    double hijiki_depth = 210.0; // Depth of *hijiki* bracket arms.
+    double corner_tail = 420.0; // Cruciform corner overhang of top perimeter *keta* ring girders.
+};
+
+/// Orthogonal Japanese *igeta* (`#` well-crib) crossed-beam canopy with two-way *engawa* cantilevers and *ai-kaki* / *watari-ago* housings.
+struct IgetaCrossedFrame {
+    double bay_x = 3600.0; // Column grid spacing along X.
+    double bay_y = 3600.0; // Column grid spacing along Y.
+    int bays_x = 2; // Number of column bays along X (`>= 1`).
+    int bays_y = 2; // Number of column bays along Y (`>= 1`).
+    int subdivisions = 2; // Crossed-beam grid subdivisions per column bay (`>= 1`).
+    int layers = 2; // Orthogonal stacked/interlocked beam tiers (`2`: `X-Y`, `3`: `X-Y-X`, `>= 2`).
+    double lap_ratio = 1.0; // Vertical housing share (`1.0` with `2` layers: flush *ai-kaki* half-lap; `0.32`: cogged *watari-ago*; `0.0`: stacked).
+    double cantilever = 1350.0; // Four-sided *engawa* beam overhang past perimeter columns.
+    double height = 3200.0; // Column top / lowest beam soffit elevation.
+    bool perimeter_columns_only = false; // When true, omits interior columns for an open hall under the *igeta* grid.
+    double column_size = 220.0; // Square *hashira* column width.
+    double beam_width = 180.0; // Width of *igeta* crossed beams.
+    double beam_depth = 280.0; // Depth of *igeta* crossed beams.
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
 // FrameGuide
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -262,7 +348,8 @@ public:
         const std::vector<MemberSpec>& members,
         const std::vector<PlateSpec>& plates,
         double offset_x = 0.0,
-        const std::string& name = "frame_guide"
+        const std::string& name = "frame_guide",
+        const std::vector<BlockSpec>& blocks = {}
     );
 
     /// Portal, gable, articulated, and tiered hinged frames (Engel §3.2).
@@ -287,6 +374,12 @@ public:
     explicit FrameGuide(const CantileveredMultiBox& design, double offset_x = 0.0);
     explicit FrameGuide(const CrosswiseStackedBoxes& design, double offset_x = 0.0);
 
+    /// Japanese timber frame systems: *wagoya* roof frame, *hanegi* lever eaves, *kumimono* brackets, and *igeta* crossed beams.
+    explicit FrameGuide(const WagoyaRoofFrame& design, double offset_x = 0.0);
+    explicit FrameGuide(const HanegiLeverFrame& design, double offset_x = 0.0);
+    explicit FrameGuide(const KumimonoBracketFrame& design, double offset_x = 0.0);
+    explicit FrameGuide(const IgetaCrossedFrame& design, double offset_x = 0.0);
+
     /// Pinned base shoes of the frame.
     const std::vector<SupportSpec>& supports() const {
         return _supports;
@@ -302,6 +395,11 @@ public:
         return _plates;
     }
 
+    /// Bearing blocks (`daito` and `makito`) of stepped bracket assemblies.
+    const std::vector<BlockSpec>& blocks() const {
+        return _blocks;
+    }
+
     /// Bounding width along world X for laying out a row of frames.
     double span_x() const;
 
@@ -309,6 +407,7 @@ private:
     std::vector<SupportSpec> _supports;
     std::vector<MemberSpec> _members;
     std::vector<PlateSpec> _plates;
+    std::vector<BlockSpec> _blocks;
 
     void shift_x(double dx);
     void draw();

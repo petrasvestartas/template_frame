@@ -70,6 +70,8 @@ set(TEMPLATE_FRAME_EXAMPLES
     templates_frame_2_tiered_frames
     templates_frame_3_vierendeel_frames
     templates_frame_4_box_frames
+    templates_frame_5_japanese_frames
+    templates_frame_6_engawa_variations
 )
 foreach(example IN LISTS TEMPLATE_FRAME_EXAMPLES)
     ADD_EXE(${example} examples/${example}.cpp)

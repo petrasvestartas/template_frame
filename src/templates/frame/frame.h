@@ -34,6 +34,9 @@ private:
     /// Adds every planar CLT floor, wall, and roof plate of a cellular box frame (`Plattenrahmen`).
     void add_plates();
 
+    /// Adds every bearing block (`daito` and `makito`) of a stepped bracket complex (`kumimono`).
+    void add_blocks();
+
     /// Builds the stage-ordered erection `AssemblyModule` from bottom up.
     wood_session::AssemblyModule compute_assembly() const;
 };

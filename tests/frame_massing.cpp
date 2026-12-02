@@ -166,6 +166,61 @@ int main() {
             "crosswise_stacked_boxes", Frame(FrameGuide(CrosswiseStackedBoxes{}), "crosswise_stacked_boxes")
         );
 
+        // 5. Japanese timber frame archetypes: wagoya, hanegi, kumimono, and igeta.
+        verify_frame("wagoya_roof_frame", Frame(FrameGuide(WagoyaRoofFrame{}), "wagoya_roof_frame"));
+        verify_frame("hanegi_lever_frame", Frame(FrameGuide(HanegiLeverFrame{}), "hanegi_lever_frame"));
+        verify_frame(
+            "kumimono_bracket_frame", Frame(FrameGuide(KumimonoBracketFrame{}), "kumimono_bracket_frame")
+        );
+        verify_frame("igeta_crossed_frame", Frame(FrameGuide(IgetaCrossedFrame{}), "igeta_crossed_frame"));
+
+        // 6. Parametric Engawa variations: asymmetric wagoya, pitched hanegi, mitesaki kumimono, layered igeta.
+        WagoyaRoofFrame engawa_wagoya;
+        engawa_wagoya.span = 7600.0;
+        engawa_wagoya.engawa_aisle = 2400.0;
+        engawa_wagoya.eaves_height = 3700.0;
+        engawa_wagoya.roof_pitch = 0.45;
+        engawa_wagoya.tiers = 3;
+        engawa_wagoya.eaves_right = 1800.0;
+        verify_frame(
+            "engawa_asymmetric_wagoya",
+            Frame(FrameGuide(engawa_wagoya), "engawa_asymmetric_wagoya")
+        );
+
+        HanegiLeverFrame noyane_hanegi;
+        noyane_hanegi.spine_span = 3200.0;
+        noyane_hanegi.cantilever_left = 900.0;
+        noyane_hanegi.cantilever_right = 4400.0;
+        noyane_hanegi.lever_pitch = 0.22;
+        noyane_hanegi.bents = 4;
+        noyane_hanegi.bay_spacing = 3600.0;
+        verify_frame("noyane_pitched_hanegi", Frame(FrameGuide(noyane_hanegi), "noyane_pitched_hanegi"));
+
+        KumimonoBracketFrame mitesaki_kumimono;
+        mitesaki_kumimono.bay_x = 5600.0;
+        mitesaki_kumimono.bay_y = 5600.0;
+        mitesaki_kumimono.steps = 3;
+        mitesaki_kumimono.step_projection = 360.0;
+        mitesaki_kumimono.corner_tail = 520.0;
+        verify_frame(
+            "mitesaki_cruciform_kumimono",
+            Frame(FrameGuide(mitesaki_kumimono), "mitesaki_cruciform_kumimono")
+        );
+
+        IgetaCrossedFrame watari_ago_igeta;
+        watari_ago_igeta.bays_x = 3;
+        watari_ago_igeta.bays_y = 3;
+        watari_ago_igeta.bay_x = 3000.0;
+        watari_ago_igeta.bay_y = 3000.0;
+        watari_ago_igeta.subdivisions = 1;
+        watari_ago_igeta.layers = 3;
+        watari_ago_igeta.lap_ratio = 0.32;
+        watari_ago_igeta.perimeter_columns_only = true;
+        verify_frame(
+            "watari_ago_layered_igeta",
+            Frame(FrameGuide(watari_ago_igeta), "watari_ago_layered_igeta")
+        );
+
         std::cout << "frame checks passed" << std::endl;
         return 0;
     } catch (const std::exception& e) {

@@ -13,21 +13,27 @@ int family_rank(const std::string& name) {
         return 0;
     if (name == "column")
         return 1;
-    if (name == "slab_bottom")
+    if (name == "masu")
         return 2;
-    if (name == "wall")
+    if (name == "slab_bottom")
         return 3;
-    if (name == "chord_bottom")
+    if (name == "wall")
         return 4;
-    if (name == "post")
+    if (name == "hijiki" || name == "keta" || name == "wagoya_beam" || name == "igeta_beam")
         return 5;
-    if (name == "rafter" || name == "chord_top")
+    if (name == "chord_bottom")
         return 6;
-    if (name == "slab_top" || name == "slab")
+    if (name == "post" || name == "wagoya_post")
         return 7;
-    if (name == "purlin")
+    if (name == "hanegi" || name == "wagoya_purlin")
         return 8;
-    return 9;
+    if (name == "rafter" || name == "chord_top")
+        return 9;
+    if (name == "slab_top" || name == "slab")
+        return 10;
+    if (name == "purlin")
+        return 11;
+    return 12;
 }
 
 } // namespace
@@ -40,11 +46,6 @@ Frame::Frame(const FrameGuide& guide_in, const std::string& name_in)
     : WoodSession(name_in),
       guide(guide_in) {
 
-    // wireframe: construction axes at ground/datum
-    std::shared_ptr<TreeNode> wire_grp = add_group("guide");
-    for (const MemberSpec& m : guide.members())
-        add_polyline(Polyline({m.axis.start(), m.axis.end()}), wire_grp);
-
     // supports: steel-and-pin base shoes on the foundation
     add_supports();
 
@@ -53,6 +54,9 @@ Frame::Frame(const FrameGuide& guide_in, const std::string& name_in)
 
     // plates: bottom, wall, and top CLT slabs of cellular box frames
     add_plates();
+
+    // blocks: stepped bearing cushions (`daito` and `makito`) of bracket assemblies
+    add_blocks();
 
     // contacts: face-to-face bearing and miter contacts across the frame
     compute_face_contacts();
@@ -151,6 +155,21 @@ void Frame::add_plates() {
         if (!is_wall && !slab_grp)
             slab_grp = add_group("slabs");
         add_element(plate, is_wall ? wall_grp : slab_grp);
+        _element_stages.push_back(spec.stage);
+    }
+}
+
+void Frame::add_blocks() {
+    if (guide.blocks().empty())
+        return;
+
+    std::shared_ptr<TreeNode> grp = add_group("masus");
+    for (const BlockSpec& spec : guide.blocks()) {
+        std::shared_ptr<NodeBlockElement> block = std::make_shared<NodeBlockElement>(
+            std::vector<Polyline>{spec.bottom, spec.top},
+            spec.family
+        );
+        add_element(block, grp);
         _element_stages.push_back(spec.stage);
     }
 }

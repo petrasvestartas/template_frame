@@ -1,6 +1,6 @@
 # template_frame
 
-Section-active frames: portals, tiered halls, Vierendeel and box frames. A template of [wood](https://github.com/petrasvestartas/wood), the timber joinery library: its code
+Section-active frames: portals, tiered halls, Vierendeel, cellular box frames, and Japanese timber frames (*wagoya*, *hanegi*, *kumimono*, *igeta*). A template of [wood](https://github.com/petrasvestartas/wood), the timber joinery library: its code
 lives here, its documentation in wood's docs: [Frame](https://petrasvestartas.github.io/wood/templates_frame.html).
 
 ## Build and run on its own
