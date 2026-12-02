@@ -24,6 +24,7 @@ public:
 
 private:
     std::vector<int> _element_stages;
+    std::vector<std::vector<Vector>> _element_ways;
 
     /// Adds every `NodeSupportElement` base shoe under pinned frame legs.
     void add_supports();

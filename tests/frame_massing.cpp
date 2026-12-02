@@ -174,51 +174,56 @@ int main() {
         );
         verify_frame("igeta_crossed_frame", Frame(FrameGuide(IgetaCrossedFrame{}), "igeta_crossed_frame"));
 
-        // 6. Parametric Engawa variations: asymmetric wagoya, pitched hanegi, mitesaki kumimono, layered igeta.
+        // 6. Parametric Engawa variations: veranda wagoya, single-sided hanegi, Zenshuyo kumimono, hasami-bari igeta.
         WagoyaRoofFrame engawa_wagoya;
-        engawa_wagoya.span = 7600.0;
-        engawa_wagoya.engawa_aisle = 2400.0;
-        engawa_wagoya.eaves_height = 3700.0;
+        engawa_wagoya.span = 7280.0;
+        engawa_wagoya.engawa_aisle = 2100.0;
+        engawa_wagoya.eaves_height = 3550.0;
         engawa_wagoya.roof_pitch = 0.45;
-        engawa_wagoya.tiers = 3;
-        engawa_wagoya.eaves_right = 1800.0;
+        engawa_wagoya.purlin_bays = 3;
+        engawa_wagoya.eaves_right = 1600.0;
         verify_frame(
-            "engawa_asymmetric_wagoya",
-            Frame(FrameGuide(engawa_wagoya), "engawa_asymmetric_wagoya")
+            "engawa_veranda_wagoya",
+            Frame(FrameGuide(engawa_wagoya), "engawa_veranda_wagoya")
         );
 
-        HanegiLeverFrame noyane_hanegi;
-        noyane_hanegi.spine_span = 3200.0;
-        noyane_hanegi.cantilever_left = 900.0;
-        noyane_hanegi.cantilever_right = 4400.0;
-        noyane_hanegi.lever_pitch = 0.22;
-        noyane_hanegi.bents = 4;
-        noyane_hanegi.bay_spacing = 3600.0;
-        verify_frame("noyane_pitched_hanegi", Frame(FrameGuide(noyane_hanegi), "noyane_pitched_hanegi"));
+        HanegiLeverFrame single_hanegi;
+        single_hanegi.moya_span = 3640.0;
+        single_hanegi.aisle_span = 1820.0;
+        single_hanegi.eave_overhang = 3500.0;
+        single_hanegi.double_sided = false;
+        single_hanegi.bents = 4;
+        single_hanegi.bay_spacing = 3640.0;
+        verify_frame("single_engawa_hanegi", Frame(FrameGuide(single_hanegi), "single_engawa_hanegi"));
 
-        KumimonoBracketFrame mitesaki_kumimono;
-        mitesaki_kumimono.bay_x = 5600.0;
-        mitesaki_kumimono.bay_y = 5600.0;
-        mitesaki_kumimono.steps = 3;
-        mitesaki_kumimono.step_projection = 360.0;
-        mitesaki_kumimono.corner_tail = 520.0;
+        KumimonoBracketFrame tsumegumi_kumimono;
+        tsumegumi_kumimono.bay_x = 5460.0;
+        tsumegumi_kumimono.bay_y = 5460.0;
+        tsumegumi_kumimono.steps = 3;
+        tsumegumi_kumimono.intercolumnar_sets = 1;
+        tsumegumi_kumimono.step_projection = 330.0;
+        tsumegumi_kumimono.corner_tail = 480.0;
         verify_frame(
-            "mitesaki_cruciform_kumimono",
-            Frame(FrameGuide(mitesaki_kumimono), "mitesaki_cruciform_kumimono")
+            "zenshuyo_tsumegumi_kumimono",
+            Frame(FrameGuide(tsumegumi_kumimono), "zenshuyo_tsumegumi_kumimono")
         );
 
-        IgetaCrossedFrame watari_ago_igeta;
-        watari_ago_igeta.bays_x = 3;
-        watari_ago_igeta.bays_y = 3;
-        watari_ago_igeta.bay_x = 3000.0;
-        watari_ago_igeta.bay_y = 3000.0;
-        watari_ago_igeta.subdivisions = 1;
-        watari_ago_igeta.layers = 3;
-        watari_ago_igeta.lap_ratio = 0.32;
-        watari_ago_igeta.perimeter_columns_only = true;
+        IgetaCrossedFrame hasami_igeta;
+        hasami_igeta.bays_x = 3;
+        hasami_igeta.bays_y = 3;
+        hasami_igeta.bay_x = 2400.0;
+        hasami_igeta.bay_y = 2400.0;
+        hasami_igeta.levels = 2;
+        hasami_igeta.paired_beams = true;
+        hasami_igeta.lap_ratio = 0.35;
+        hasami_igeta.cantilever = 950.0;
+        hasami_igeta.height = 3400.0;
+        hasami_igeta.column_size = 180.0;
+        hasami_igeta.beam_width = 110.0;
+        hasami_igeta.beam_depth = 220.0;
         verify_frame(
-            "watari_ago_layered_igeta",
-            Frame(FrameGuide(watari_ago_igeta), "watari_ago_layered_igeta")
+            "hasami_kigumi_igeta",
+            Frame(FrameGuide(hasami_igeta), "hasami_kigumi_igeta")
         );
 
         std::cout << "frame checks passed" << std::endl;

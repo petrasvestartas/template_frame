@@ -1455,13 +1455,25 @@ FrameGuide::FrameGuide(const CrosswiseStackedBoxes& d, double offset_x)
 
 namespace {
 
-/// Closed axis-aligned box cutter `[x0, x1] x [y0, y1] x [z0, z1]` for cross-lap housings.
+/// Closed axis-aligned box cutter `[x0, x1] x [y0, y1] x [z0, z1]` for mortises and cross-lap housings.
 Mesh make_axis_box_cutter(double x0, double x1, double y0, double y1, double z0, double z1) {
     const double lx = std::max(1.0, x1 - x0);
     const double ly = std::max(1.0, y1 - y0);
     const Polyline bot = Polyline::rectangle(Point(x0, y0, z0), X, Y, lx, ly);
     const Polyline top = Polyline::rectangle(Point(x0, y0, z1), X, Y, lx, ly);
     return Mesh::loft({bot}, {top});
+}
+
+/// Plane keeping points `z >= z0 + dz_dx * (x - x0)` in XZ.
+Plane plane_keep_above_xz(double x0, double z0, double dz_dx) {
+    const Vector n = Vector(-dz_dx, 0.0, 1.0).normalized();
+    return Plane::from_point_normal(Point(x0, 0.0, z0), n);
+}
+
+/// Plane keeping points `z <= z0 + dz_dx * (x - x0)` in XZ.
+Plane plane_keep_below_xz(double x0, double z0, double dz_dx) {
+    const Vector n = Vector(dz_dx, 0.0, -1.0).normalized();
+    return Plane::from_point_normal(Point(x0, 0.0, z0), n);
 }
 
 /// Cuts complementary orthogonal cross-lap pockets (`ai-kaki` / `watari-ago` / `sashi-hijiki`) on an X-beam and Y-beam crossing at `(xc, yc)`.
@@ -1501,6 +1513,22 @@ void add_xy_cross_lap(
     }
 }
 
+/// Dressed stone foundation plinth (`soseki` 礎石) supporting a traditional Japanese *hashira* post (`ishibadate`).
+BlockSpec make_soseki_plinth(double cx, double cy, double z_top, double col_size, int stage) {
+    const double bot_size = 1.82 * col_size;
+    const double top_size = 1.38 * col_size;
+    BlockSpec b;
+    b.bottom = Polyline::rectangle(
+        Point(cx - 0.5 * bot_size, cy - 0.5 * bot_size, 0.0), X, Y, bot_size, bot_size
+    );
+    b.top = Polyline::rectangle(
+        Point(cx - 0.5 * top_size, cy - 0.5 * top_size, z_top), X, Y, top_size, top_size
+    );
+    b.family = "soseki";
+    b.stage = stage;
+    return b;
+}
+
 /// Flared square bearing block (`masu`: `daito` or `makito`) centered at `(cx, cy)` from `z_bot` to `z_top`.
 BlockSpec make_masu_block(
     double cx,
@@ -1523,7 +1551,33 @@ BlockSpec make_masu_block(
     return b;
 }
 
-/// Longitudinal purlin or girder along Y at `x_c` with horizontal bottom `z_bot` and roof-beveled top `cuts`.
+/// Longitudinal purlin or girder along Y at `x_c` sliced by `cuts` between `z_raw_bot` and `z_raw_top`.
+MemberSpec make_wedged_purlin(
+    double x_c,
+    double y0,
+    double y1,
+    double width,
+    double z_raw_bot,
+    double z_raw_top,
+    const std::vector<Plane>& cuts,
+    const std::string& family,
+    int stage
+) {
+    const double raw_depth = std::max(40.0, z_raw_top - z_raw_bot);
+    const double z_mid = z_raw_bot + 0.5 * raw_depth;
+    return make_straight_member(
+        Point(x_c, y0, z_mid),
+        Point(x_c, y1, z_mid),
+        width,
+        raw_depth,
+        Z,
+        cuts,
+        family,
+        stage
+    );
+}
+
+/// Longitudinal purlin or girder along Y at `x_c` with horizontal bottom `z_bot` and roof-beveled top `top_cuts`.
 MemberSpec make_beveled_purlin(
     double x_c,
     double y0,
@@ -1536,22 +1590,36 @@ MemberSpec make_beveled_purlin(
     const std::string& family,
     int stage
 ) {
-    const double z_raw_top = z_soffit_at_xc + 0.5 * width * slope_abs + 25.0;
-    const double raw_depth = std::max(40.0, z_raw_top - z_bot);
-    const double z_mid = z_bot + 0.5 * raw_depth;
-    return make_straight_member(
-        Point(x_c, y0, z_mid),
-        Point(x_c, y1, z_mid),
-        width,
-        raw_depth,
-        Z,
-        top_cuts,
-        family,
-        stage
-    );
+    const double z_raw_top = z_soffit_at_xc + 0.5 * width * slope_abs + 30.0;
+    return make_wedged_purlin(x_c, y0, y1, width, z_bot, z_raw_top, top_cuts, family, stage);
 }
 
-/// Boat-prow underside bevel planes (`sasa-guri`) at both cantilevered tips of a horizontal *hijiki* bracket arm.
+/// Sloped rafter in XZ at `y = yr` from `x_a` to `x_b` (`x_a < x_b`) whose soffit lies on `z = z0 + dz_dx * (x - x0)`, plumb-cut at both ends.
+MemberSpec make_sloped_rafter_xz(
+    double x_a,
+    double x_b,
+    double yr,
+    double width,
+    double depth,
+    double x0,
+    double z0,
+    double dz_dx,
+    const std::string& family,
+    int stage
+) {
+    const Vector u_tan = Vector(1.0, 0.0, dz_dx).normalized();
+    const Vector n_up = Vector(-dz_dx, 0.0, 1.0).normalized();
+    const Point pa_bot(x_a, yr, z0 + dz_dx * (x_a - x0));
+    const Point pb_bot(x_b, yr, z0 + dz_dx * (x_b - x0));
+    const double ext = depth * std::abs(dz_dx) + 45.0;
+    const Point p_start = pa_bot - u_tan * ext + n_up * (0.5 * depth);
+    const Point p_end = pb_bot + u_tan * ext + n_up * (0.5 * depth);
+    const Plane keep_a = Plane::from_point_normal(Point(x_a, yr, 0.0), X);
+    const Plane keep_b = Plane::from_point_normal(Point(x_b, yr, 0.0), -X);
+    return make_straight_member(p_start, p_end, width, depth, n_up, {keep_a, keep_b}, family, stage);
+}
+
+/// Boat-prow underside bevel planes (`sasa-guri` / `kibana`) at both cantilevered tips of a horizontal arm or tie beam.
 std::vector<Plane> make_hijiki_tip_cuts(
     const Point& a,
     const Point& b,
@@ -1573,253 +1641,582 @@ std::vector<Plane> make_hijiki_tip_cuts(
     };
 }
 
+struct PostRef {
+    size_t member_idx = 0;
+    double cx = 0.0;
+    double cy = 0.0;
+    double wx = 0.0;
+    double wy = 0.0;
+    double z_bot = 0.0;
+    double z_top = 0.0;
+};
+
+/// Appends an X-running penetrating *nuki* tie-rail at `y = yc`, `[z0, z0 + nh]`, cutting exact through-mortises in all pierced posts.
+void append_x_nuki(
+    std::vector<MemberSpec>& members,
+    const std::vector<PostRef>& posts,
+    double x0,
+    double x1,
+    double yc,
+    double nw,
+    double nh,
+    double z0,
+    int stage
+) {
+    if (x1 - x0 <= 80.0)
+        return;
+    bool any_pierced = false;
+    for (const PostRef& pr : posts) {
+        if (std::abs(pr.cy - yc) > 1.0)
+            continue;
+        if (pr.cx < x0 || pr.cx > x1)
+            continue;
+        if (z0 < pr.z_bot + 25.0 || z0 + nh > pr.z_top - 25.0)
+            continue;
+        members[pr.member_idx].subtractions.push_back(make_axis_box_cutter(
+            pr.cx - 0.5 * pr.wx - 20.0,
+            pr.cx + 0.5 * pr.wx + 20.0,
+            yc - 0.5 * nw,
+            yc + 0.5 * nw,
+            z0,
+            z0 + nh
+        ));
+        any_pierced = true;
+    }
+    if (!any_pierced)
+        return;
+    MemberSpec nuki = make_straight_member(
+        Point(x0, yc, z0 + 0.5 * nh),
+        Point(x1, yc, z0 + 0.5 * nh),
+        nw,
+        nh,
+        Z,
+        {},
+        "nuki",
+        stage
+    );
+    nuki.ways = {X, -X};
+    members.push_back(nuki);
+}
+
+/// Appends a Y-running penetrating *nuki* tie-rail at `x = xc`, `[z0, z0 + nh]`, cutting exact through-mortises in all pierced posts.
+void append_y_nuki(
+    std::vector<MemberSpec>& members,
+    const std::vector<PostRef>& posts,
+    double xc,
+    double y0,
+    double y1,
+    double nw,
+    double nh,
+    double z0,
+    int stage
+) {
+    if (y1 - y0 <= 80.0)
+        return;
+    bool any_pierced = false;
+    for (const PostRef& pr : posts) {
+        if (std::abs(pr.cx - xc) > 1.0)
+            continue;
+        if (pr.cy < y0 || pr.cy > y1)
+            continue;
+        if (z0 < pr.z_bot + 25.0 || z0 + nh > pr.z_top - 25.0)
+            continue;
+        members[pr.member_idx].subtractions.push_back(make_axis_box_cutter(
+            xc - 0.5 * nw,
+            xc + 0.5 * nw,
+            pr.cy - 0.5 * pr.wy - 20.0,
+            pr.cy + 0.5 * pr.wy + 20.0,
+            z0,
+            z0 + nh
+        ));
+        any_pierced = true;
+    }
+    if (!any_pierced)
+        return;
+    MemberSpec nuki = make_straight_member(
+        Point(xc, y0, z0 + 0.5 * nh),
+        Point(xc, y1, z0 + 0.5 * nh),
+        nw,
+        nh,
+        Z,
+        {},
+        "nuki",
+        stage
+    );
+    nuki.ways = {Y, -Y};
+    members.push_back(nuki);
+}
+
+/// Appends a raised wooden *engawa* veranda deck (`en-biki` joists, `en-gamachi` border beam, and longitudinal floorboards) across `[x_in, x_out]`.
+void append_engawa_deck(
+    std::vector<MemberSpec>& members,
+    double x_in_col,
+    double col_in_w,
+    double x_out_col,
+    double col_out_w,
+    int n_bents,
+    double bay_spacing,
+    double z_deck_top,
+    int stage_joist,
+    int stage_plank
+) {
+    const double x_j0 = x_in_col + 0.5 * col_in_w;
+    const double x_j1 = x_out_col - 0.5 * col_out_w;
+    if (x_j1 - x_j0 <= 350.0)
+        return;
+
+    const double plank_t = 38.0;
+    const double joist_w = 105.0;
+    const double joist_d = 145.0;
+    const double z_joist_top = z_deck_top - plank_t;
+    const double z_joist_bot = z_joist_top - joist_d;
+
+    // Transverse *en-biki* floor joists at each bent and mid-bay.
+    const int n_sub = 2 * (n_bents - 1);
+    for (int j = 0; j <= n_sub; ++j) {
+        const double yj = bay_spacing * 0.5 * static_cast<double>(j);
+        const bool on_bent = (j % 2) == 0;
+        const double xb = on_bent ? x_j1 : (x_out_col - 0.5 * col_out_w);
+        members.push_back(make_straight_member(
+            Point(x_j0, yj, z_joist_bot + 0.5 * joist_d),
+            Point(xb, yj, z_joist_bot + 0.5 * joist_d),
+            joist_w,
+            joist_d,
+            Z,
+            {},
+            "keta",
+            stage_joist
+        ));
+    }
+
+    // Outer *en-gamachi* fascia beam trimmed cleanly between outer veranda posts.
+    for (int b = 0; b + 1 < n_bents; ++b) {
+        const double ya = b * bay_spacing + 0.5 * col_out_w;
+        const double yb = (b + 1) * bay_spacing - 0.5 * col_out_w;
+        if (yb - ya <= 120.0)
+            continue;
+        const double gamachi_d = joist_d + plank_t;
+        members.push_back(make_straight_member(
+            Point(x_out_col, ya, z_joist_bot + 0.5 * gamachi_d),
+            Point(x_out_col, yb, z_joist_bot + 0.5 * gamachi_d),
+            col_out_w,
+            gamachi_d,
+            Z,
+            {},
+            "keta",
+            stage_plank
+        ));
+    }
+
+    // Longitudinal *engawa* floorboards (`165 mm` wide with `14 mm` drainage gaps) resting on the joists.
+    const double total_y = (n_bents - 1) * bay_spacing;
+    const double clear_x = (x_j1 - 12.0) - (x_j0 + 12.0);
+    const int n_planks = std::max(2, static_cast<int>(std::floor(clear_x / 180.0)));
+    const double gap = 14.0;
+    const double plank_w = (clear_x - (n_planks - 1) * gap) / static_cast<double>(n_planks);
+    for (int p = 0; p < n_planks; ++p) {
+        const double xp = (x_j0 + 12.0) + 0.5 * plank_w + p * (plank_w + gap);
+        members.push_back(make_straight_member(
+            Point(xp, -0.5 * joist_w, z_joist_top + 0.5 * plank_t),
+            Point(xp, total_y + 0.5 * joist_w, z_joist_top + 0.5 * plank_t),
+            plank_w,
+            plank_t,
+            Z,
+            {},
+            "engawa_deck",
+            stage_plank
+        ));
+    }
+}
+
+struct Arm1D {
+    double fixed = 0.0;
+    double a0 = 0.0;
+    double a1 = 0.0;
+    size_t member_idx = 0;
+};
+
+bool covered_by_arms(
+    double bx,
+    double by,
+    const std::vector<Arm1D>& x_arms,
+    const std::vector<Arm1D>& y_arms,
+    double margin
+) {
+    for (const Arm1D& xa : x_arms) {
+        if (std::abs(by - xa.fixed) <= 1.0 && bx >= xa.a0 + margin && bx <= xa.a1 - margin)
+            return true;
+    }
+    for (const Arm1D& ya : y_arms) {
+        if (std::abs(bx - ya.fixed) <= 1.0 && by >= ya.a0 + margin && by <= ya.a1 - margin)
+            return true;
+    }
+    return false;
+}
+
+void push_unique_coord(std::vector<double>& coords, double v, double tol) {
+    for (double existing : coords) {
+        if (std::abs(existing - v) <= tol)
+            return;
+    }
+    coords.push_back(v);
+}
+
 } // namespace
 
 FrameGuide::FrameGuide(const WagoyaRoofFrame& d, double offset_x)
     : WoodSession("wagoya_roof_frame") {
 
     const int n_bents = std::max(2, d.bents);
-    const int n_tiers = std::max(1, d.tiers);
-    const double p = std::max(0.10, d.roof_pitch);
+    const int n_pb = std::max(2, d.purlin_bays);
+    const double p = std::max(0.15, d.roof_pitch);
     const double x_ridge = 0.5 * d.span;
     const double z_apex = d.eaves_height + p * x_ridge;
+    const double total_y = (n_bents - 1) * d.bay_spacing;
     const double y0 = -d.gable_overhang;
-    const double y1 = (n_bents - 1) * d.bay_spacing + d.gable_overhang;
-    const bool has_engawa = d.engawa_aisle > 200.0;
+    const double y1 = total_y + d.gable_overhang;
+    const bool has_engawa = d.engawa_aisle > 250.0;
     const double x_outer_r = has_engawa ? (d.span + d.engawa_aisle) : d.span;
 
-    const Vector n_left = Vector(-p, 0.0, 1.0).normalized();
-    const Vector n_right = Vector(p, 0.0, 1.0).normalized();
-    const Plane keep_below_left = Plane::from_point_normal(Point(x_ridge, 0.0, z_apex), -n_left);
-    const Plane keep_below_right = Plane::from_point_normal(Point(x_ridge, 0.0, z_apex), -n_right);
+    const Plane keep_below_left = plane_keep_below_xz(x_ridge, z_apex, p);
+    const Plane keep_below_right = plane_keep_below_xz(x_ridge, z_apex, -p);
 
-    const double keta_h = std::max(120.0, d.beam_depth - 20.0);
-    const double z_hari0_top = d.eaves_height - keta_h;
-    const double z_hari0_bot = z_hari0_top - d.beam_depth;
-    const double tier_beam_h = 0.82 * d.beam_depth;
-    const double post_w = 0.85 * d.purlin_size;
+    const double z_soseki_top = 140.0;
+    const double z_col_top = d.eaves_height - d.keta_depth;
+    const double w_hari = 0.92 * d.column_size;
+    const double ago_notch = std::min(55.0, 0.25 * d.keta_depth);
+    const double z_hari_seat = d.eaves_height - 0.5 * d.column_size * p - ago_notch;
+    const double z_hari_top = z_hari_seat + d.hari_depth;
 
-    const double z_engawa_soffit = d.eaves_height - p * d.engawa_aisle;
-    const double z_engawa_keta_bot = z_engawa_soffit - d.purlin_size;
-    const double z_engawa_hari_bot = z_engawa_keta_bot - tier_beam_h;
+    const double col_en = 0.86 * d.column_size;
+    const double keta_en_d = 0.86 * d.keta_depth;
+    const double z_en_soffit = d.eaves_height - p * d.engawa_aisle;
+    const double z_en_col_top = z_en_soffit - keta_en_d;
+    const double z_en_seat = z_en_soffit - 0.5 * col_en * p - 0.8 * ago_notch;
 
-    // 1. Supports, *hashira* columns, and main/veranda transverse *hari* tie beams per bent.
+    // 1. Stone *soseki* plinths (`stage = 0`) and *hashira* columns (`stage = 1`).
+    std::vector<PostRef> wall_posts;
     for (int b = 0; b < n_bents; ++b) {
         const double yc = b * d.bay_spacing;
-        const SupportSpec s_l = make_shoe(0.0, yc, 0.0, d.column_size);
-        const SupportSpec s_r = make_shoe(d.span, yc, 0.0, d.column_size);
-        _supports.push_back(s_l);
-        _supports.push_back(s_r);
+        _blocks.push_back(make_soseki_plinth(0.0, yc, z_soseki_top, d.column_size, 0));
+        _blocks.push_back(make_soseki_plinth(d.span, yc, z_soseki_top, d.column_size, 0));
 
+        const size_t idx_l = _members.size();
         _members.push_back(make_straight_member(
-            Point(0.0, yc, s_l.height),
-            Point(0.0, yc, z_hari0_bot),
+            Point(0.0, yc, z_soseki_top),
+            Point(0.0, yc, z_col_top),
             d.column_size,
             d.column_size,
             X,
             {},
-            "column",
-            0
+            "hashira",
+            1
         ));
+        wall_posts.push_back(PostRef{idx_l, 0.0, yc, d.column_size, d.column_size, z_soseki_top, z_col_top});
+
+        const size_t idx_r = _members.size();
         _members.push_back(make_straight_member(
-            Point(d.span, yc, s_r.height),
-            Point(d.span, yc, z_hari0_bot),
+            Point(d.span, yc, z_soseki_top),
+            Point(d.span, yc, z_col_top),
             d.column_size,
             d.column_size,
             X,
             {},
-            "column",
-            0
+            "hashira",
+            1
+        ));
+        wall_posts.push_back(PostRef{idx_r, d.span, yc, d.column_size, d.column_size, z_soseki_top, z_col_top});
+
+        if (has_engawa) {
+            _blocks.push_back(make_soseki_plinth(x_outer_r, yc, z_soseki_top, col_en, 0));
+            const size_t idx_e = _members.size();
+            _members.push_back(make_straight_member(
+                Point(x_outer_r, yc, z_soseki_top),
+                Point(x_outer_r, yc, z_en_col_top),
+                col_en,
+                col_en,
+                X,
+                {},
+                "hashira",
+                1
+            ));
+            wall_posts.push_back(PostRef{idx_e, x_outer_r, yc, col_en, col_en, z_soseki_top, z_en_col_top});
+        }
+    }
+
+    // 2. Penetrating *ashigatame-nuki* (foot ties) and *uchinori-nuki* (lintel ties) with *chigai-nuki* vertical stagger (`stages = 2, 3`).
+    const double nw = 0.26 * d.column_size;
+    const double nh = 0.68 * d.column_size;
+    const double nuki_tail = 0.80 * d.column_size;
+    const double z_ashi_y = z_soseki_top + 340.0;
+    const double z_ashi_x = z_ashi_y + nh + 24.0;
+    const double z_uchi_y = std::min(z_col_top - 2.0 * nh - 140.0, 2120.0);
+    const double z_uchi_x = z_uchi_y + nh + 24.0;
+
+    append_y_nuki(_members, wall_posts, 0.0, -nuki_tail, total_y + nuki_tail, nw, nh, z_ashi_y, 2);
+    append_y_nuki(_members, wall_posts, d.span, -nuki_tail, total_y + nuki_tail, nw, nh, z_ashi_y, 2);
+    append_y_nuki(_members, wall_posts, 0.0, -nuki_tail, total_y + nuki_tail, nw, nh, z_uchi_y, 2);
+    append_y_nuki(_members, wall_posts, d.span, -nuki_tail, total_y + nuki_tail, nw, nh, z_uchi_y, 2);
+
+    // Gable wall transverse *nuki* (`b = 0` and `b = n_bents - 1`) keeping interior hall open.
+    append_x_nuki(_members, wall_posts, -nuki_tail, d.span + nuki_tail, 0.0, nw, nh, z_ashi_x, 3);
+    append_x_nuki(_members, wall_posts, -nuki_tail, d.span + nuki_tail, total_y, nw, nh, z_ashi_x, 3);
+    append_x_nuki(_members, wall_posts, -nuki_tail, d.span + nuki_tail, 0.0, nw, nh, z_uchi_x, 3);
+    append_x_nuki(_members, wall_posts, -nuki_tail, d.span + nuki_tail, total_y, nw, nh, z_uchi_x, 3);
+
+    if (has_engawa) {
+        append_engawa_deck(
+            _members, d.span, d.column_size, x_outer_r, col_en, n_bents, d.bay_spacing, 540.0, 2, 3
+        );
+    }
+
+    // 3. *Kyōro-gumi* longitudinal *nokigeta* eave girders directly atop *hashira* (`stage = 4`), notched via *watari-ago* for *kyōro-bari*.
+    const size_t keta_l_idx = _members.size();
+    _members.push_back(make_beveled_purlin(
+        0.0, y0, y1, d.column_size, z_col_top, d.eaves_height, p, {keep_below_left}, "keta", 4
+    ));
+    const size_t keta_r_idx = _members.size();
+    _members.push_back(make_beveled_purlin(
+        d.span, y0, y1, d.column_size, z_col_top, d.eaves_height, p, {keep_below_right}, "keta", 4
+    ));
+
+    size_t keta_en_idx = 0;
+    if (has_engawa) {
+        keta_en_idx = _members.size();
+        _members.push_back(make_beveled_purlin(
+            x_outer_r, y0, y1, col_en, z_en_col_top, z_en_soffit, p, {keep_below_right}, "keta", 4
+        ));
+    }
+
+    // 4. Transverse *kyōro-bari* tie beams (`stage = 5`) with gracefully arched *chōna-bari* underside and level top seat for *koyazuka*.
+    const double arch_rise = std::min(75.0, 0.24 * d.hari_depth);
+    for (int b = 0; b < n_bents; ++b) {
+        const double yc = b * d.bay_spacing;
+        _members[keta_l_idx].subtractions.push_back(make_axis_box_cutter(
+            -0.5 * d.column_size - 20.0,
+            0.5 * d.column_size + 20.0,
+            yc - 0.5 * w_hari,
+            yc + 0.5 * w_hari,
+            z_hari_seat,
+            z_apex + 100.0
+        ));
+        _members[keta_r_idx].subtractions.push_back(make_axis_box_cutter(
+            d.span - 0.5 * d.column_size - 20.0,
+            d.span + 0.5 * d.column_size + 20.0,
+            yc - 0.5 * w_hari,
+            yc + 0.5 * w_hari,
+            z_hari_seat,
+            z_apex + 100.0
         ));
 
-        _members.push_back(make_straight_member(
-            Point(-0.5 * d.column_size, yc, z_hari0_bot + 0.5 * d.beam_depth),
-            Point(d.span + 0.5 * d.column_size, yc, z_hari0_bot + 0.5 * d.beam_depth),
-            d.beam_width,
-            d.beam_depth,
-            Z,
+        const double x_in_0 = 0.5 * d.column_size;
+        const double x_in_1 = d.span - 0.5 * d.column_size;
+        const std::array<double, 7> x_sec = {
+            -0.5 * d.column_size,
+            x_in_0,
+            x_in_0 + 0.22 * (x_in_1 - x_in_0),
+            0.5 * d.span,
+            x_in_0 + 0.78 * (x_in_1 - x_in_0),
+            x_in_1,
+            d.span + 0.5 * d.column_size,
+        };
+        const std::array<double, 7> arch_f = {0.0, 0.0, 0.68, 1.0, 0.68, 0.0, 0.0};
+        std::vector<Polyline> hari_secs;
+        hari_secs.reserve(x_sec.size());
+        for (size_t s = 0; s < x_sec.size(); ++s) {
+            hari_secs.push_back(rafter_section_xz(
+                x_sec[s], yc, w_hari, z_hari_seat + arch_rise * arch_f[s], z_hari_top
+            ));
+        }
+        _members.push_back(make_variable_member(
+            hari_secs,
             {keep_below_left, keep_below_right},
             "wagoya_beam",
-            1
+            5
         ));
 
         if (has_engawa) {
-            const SupportSpec s_e = make_shoe(x_outer_r, yc, 0.0, 0.9 * d.column_size);
-            _supports.push_back(s_e);
-            const double col_e = 0.9 * d.column_size;
-            _members.push_back(make_straight_member(
-                Point(x_outer_r, yc, s_e.height),
-                Point(x_outer_r, yc, z_engawa_hari_bot),
-                col_e,
-                col_e,
-                X,
-                {},
-                "column",
-                0
+            const double w_en_hari = 0.85 * w_hari;
+            const double h_en_hari = std::min(220.0, z_col_top - z_en_seat - 60.0);
+            const double z_tsunagi_top = z_en_seat + std::max(150.0, h_en_hari);
+            _members[keta_en_idx].subtractions.push_back(make_axis_box_cutter(
+                x_outer_r - 0.5 * col_en - 20.0,
+                x_outer_r + 0.5 * col_en + 20.0,
+                yc - 0.5 * w_en_hari,
+                yc + 0.5 * w_en_hari,
+                z_en_seat,
+                z_apex + 100.0
             ));
             _members.push_back(make_straight_member(
-                Point(d.span + 0.5 * d.column_size, yc, z_engawa_hari_bot + 0.5 * tier_beam_h),
-                Point(x_outer_r + 0.5 * col_e, yc, z_engawa_hari_bot + 0.5 * tier_beam_h),
-                0.9 * d.beam_width,
-                tier_beam_h,
+                Point(d.span + 0.5 * d.column_size, yc, 0.5 * (z_en_seat + z_tsunagi_top)),
+                Point(x_outer_r + 0.5 * col_en, yc, 0.5 * (z_en_seat + z_tsunagi_top)),
+                w_en_hari,
+                z_tsunagi_top - z_en_seat,
                 Z,
                 {keep_below_right},
                 "wagoya_beam",
-                1
+                5
             ));
         }
     }
 
-    // 2. Longitudinal *nokigeta* eave girders along column lines.
-    _members.push_back(make_beveled_purlin(
-        0.0, y0, y1, d.beam_width, z_hari0_top, d.eaves_height, p, {keep_below_left}, "keta", 2
-    ));
-    _members.push_back(make_beveled_purlin(
-        d.span, y0, y1, d.beam_width, z_hari0_top, d.eaves_height, p, {keep_below_right}, "keta", 2
-    ));
-    if (has_engawa) {
-        _members.push_back(make_beveled_purlin(
-            x_outer_r,
-            y0,
-            y1,
-            0.9 * d.beam_width,
-            z_engawa_keta_bot,
-            z_engawa_soffit,
-            p,
-            {keep_below_right},
-            "keta",
-            2
-        ));
-    }
+    // 5. *Wagoya* attic lattice (*koyagumi*): vertical *koyazuka* & *munazuka* struts (`stage = 6`),
+    //    penetrating X & Y *koya-nuki* ties (`stages = 7, 8`), and beveled *moya* purlins + pentagonal *munagi* (`stage = 9`).
+    const double post_w = 0.90 * d.purlin_size;
+    std::vector<PostRef> attic_posts;
+    std::vector<double> station_xs;
+    std::vector<double> station_moya_bots;
 
-    // 3. Stepped *wagoya* attic frame: *koyazuka* struts, *naka-bari* collar beams, *moya* purlins, and pentagonal *munagi* ridgepole.
-    double z_prev_beam_top = z_hari0_top;
-    int stage_cursor = 3;
-    for (int t = 1; t < n_tiers; ++t) {
-        const double xl = x_ridge * static_cast<double>(t) / static_cast<double>(n_tiers);
-        const double xr = d.span - xl;
-        const double z_soffit_t = d.eaves_height + p * xl;
-        const double z_moya_bot = z_soffit_t - d.purlin_size;
-        const double z_beam_bot = z_moya_bot - tier_beam_h;
+    for (int k = 1; k <= 2 * n_pb - 1; ++k) {
+        const double xk = d.span * static_cast<double>(k) / static_cast<double>(2 * n_pb);
+        const bool is_ridge = (k == n_pb);
+        const double z_sof = (k <= n_pb) ? (d.eaves_height + p * xk) : (d.eaves_height + p * (d.span - xk));
+        const double z_moya_bot = std::max(
+            z_hari_top + 90.0,
+            z_sof - (is_ridge ? 1.12 * d.purlin_size : d.purlin_size)
+        );
+        station_xs.push_back(xk);
+        station_moya_bots.push_back(z_moya_bot);
 
         for (int b = 0; b < n_bents; ++b) {
             const double yc = b * d.bay_spacing;
+            const size_t idx_p = _members.size();
             _members.push_back(make_straight_member(
-                Point(xl, yc, z_prev_beam_top),
-                Point(xl, yc, z_beam_bot),
+                Point(xk, yc, z_hari_top),
+                Point(xk, yc, z_moya_bot),
                 post_w,
                 post_w,
                 X,
                 {},
                 "wagoya_post",
-                stage_cursor
+                6
             ));
-            _members.push_back(make_straight_member(
-                Point(xr, yc, z_prev_beam_top),
-                Point(xr, yc, z_beam_bot),
-                post_w,
-                post_w,
-                X,
-                {},
-                "wagoya_post",
-                stage_cursor
-            ));
-            _members.push_back(make_straight_member(
-                Point(xl - 0.5 * d.purlin_size, yc, z_beam_bot + 0.5 * tier_beam_h),
-                Point(xr + 0.5 * d.purlin_size, yc, z_beam_bot + 0.5 * tier_beam_h),
-                0.9 * d.beam_width,
-                tier_beam_h,
-                Z,
-                {keep_below_left, keep_below_right},
-                "wagoya_beam",
-                stage_cursor + 1
-            ));
+            attic_posts.push_back(PostRef{idx_p, xk, yc, post_w, post_w, z_hari_top, z_moya_bot});
         }
-
-        _members.push_back(make_beveled_purlin(
-            xl, y0, y1, d.purlin_size, z_moya_bot, z_soffit_t, p, {keep_below_left}, "wagoya_purlin", stage_cursor + 2
-        ));
-        _members.push_back(make_beveled_purlin(
-            xr, y0, y1, d.purlin_size, z_moya_bot, z_soffit_t, p, {keep_below_right}, "wagoya_purlin", stage_cursor + 2
-        ));
-
-        z_prev_beam_top = z_moya_bot;
-        stage_cursor += 3;
     }
 
-    // Central *munazuka* ridge struts and pentagonal *munagi* ridgepole.
-    const double z_munagi_bot = z_apex - 1.1 * d.purlin_size;
+    // Transverse & longitudinal *koya-nuki* piercing the taller *koyazuka* and *munazuka* struts (`stages = 7, 8`).
+    const double kn_w = 0.28 * post_w;
+    const double kn_h = 0.68 * post_w;
+    const double kn_tail = 0.90 * post_w;
+    const double z_kn_x = z_hari_top + 220.0;
+    const double z_kn_y = z_kn_x + kn_h + 22.0;
+    const double z_muna_y = z_kn_y + kn_h + 260.0;
+
     for (int b = 0; b < n_bents; ++b) {
         const double yc = b * d.bay_spacing;
-        _members.push_back(make_straight_member(
-            Point(x_ridge, yc, z_prev_beam_top),
-            Point(x_ridge, yc, z_munagi_bot),
-            post_w,
-            post_w,
-            X,
-            {},
-            "wagoya_post",
-            stage_cursor
+        double x_kn_min = 1e9;
+        double x_kn_max = -1e9;
+        for (size_t s = 0; s < station_xs.size(); ++s) {
+            if (station_moya_bots[s] >= z_kn_x + kn_h + 30.0) {
+                x_kn_min = std::min(x_kn_min, station_xs[s]);
+                x_kn_max = std::max(x_kn_max, station_xs[s]);
+            }
+        }
+        if (x_kn_max > x_kn_min + 50.0) {
+            append_x_nuki(
+                _members,
+                attic_posts,
+                x_kn_min - 0.5 * post_w - kn_tail,
+                x_kn_max + 0.5 * post_w + kn_tail,
+                yc,
+                kn_w,
+                kn_h,
+                z_kn_x,
+                7
+            );
+        }
+    }
+
+    for (size_t s = 0; s < station_xs.size(); ++s) {
+        if (station_moya_bots[s] >= z_kn_y + kn_h + 30.0) {
+            append_y_nuki(
+                _members,
+                attic_posts,
+                station_xs[s],
+                -kn_tail,
+                total_y + kn_tail,
+                kn_w,
+                kn_h,
+                z_kn_y,
+                8
+            );
+        }
+        if (station_moya_bots[s] >= z_muna_y + kn_h + 35.0) {
+            append_y_nuki(
+                _members,
+                attic_posts,
+                station_xs[s],
+                -kn_tail,
+                total_y + kn_tail,
+                kn_w,
+                kn_h,
+                z_muna_y,
+                8
+            );
+        }
+    }
+
+    for (int k = 1; k <= 2 * n_pb - 1; ++k) {
+        const size_t s = static_cast<size_t>(k - 1);
+        const double xk = station_xs[s];
+        const double z_sof = (k <= n_pb) ? (d.eaves_height + p * xk) : (d.eaves_height + p * (d.span - xk));
+        std::vector<Plane> top_cuts;
+        if (k < n_pb) {
+            top_cuts = {keep_below_left};
+        } else if (k > n_pb) {
+            top_cuts = {keep_below_right};
+        } else {
+            top_cuts = {keep_below_left, keep_below_right};
+        }
+        _members.push_back(make_beveled_purlin(
+            xk, y0, y1, d.purlin_size, station_moya_bots[s], z_sof, p, top_cuts, "wagoya_purlin", 9
         ));
     }
-    _members.push_back(make_beveled_purlin(
-        x_ridge,
-        y0,
-        y1,
-        d.purlin_size,
-        z_munagi_bot,
-        z_apex,
-        p,
-        {keep_below_left, keep_below_right},
-        "wagoya_purlin",
-        stage_cursor + 1
-    ));
 
-    // 4. Sloped *taruki* common rafters meeting at a plumb ridge cut and projecting over both eaves.
-    const int rafter_stage = stage_cursor + 2;
-    const double total_y = y1 - y0 - d.rafter_width;
-    const int n_raf = std::max(2, static_cast<int>(std::round(total_y / std::max(200.0, d.rafter_spacing))));
-    const Vector u_left = Vector(1.0, 0.0, p).normalized();
-    const Vector u_right = Vector(1.0, 0.0, -p).normalized();
+    // Longitudinal *kayaoi* eave soffit battens (`stage = 9`, supporting the outer rafter tips).
     const double x_eave_l = -d.eaves_left;
     const double x_eave_r = x_outer_r + d.eaves_right;
-    const double run_l = (x_ridge - x_eave_l) / u_left[0];
-    const double run_r = (x_eave_r - x_ridge) / u_right[0];
-    const double ext = d.rafter_depth * p + 40.0;
+    const double w_kayaoi = 95.0;
+    const double d_kayaoi = 115.0;
+    const double x_kay_l = x_eave_l + 110.0;
+    const double x_kay_r = x_eave_r - 110.0;
+    _members.push_back(make_beveled_purlin(
+        x_kay_l,
+        y0,
+        y1,
+        w_kayaoi,
+        (d.eaves_height + p * x_kay_l) - d_kayaoi,
+        d.eaves_height + p * x_kay_l,
+        p,
+        {keep_below_left},
+        "kayaoi",
+        9
+    ));
+    _members.push_back(make_beveled_purlin(
+        x_kay_r,
+        y0,
+        y1,
+        w_kayaoi,
+        (d.eaves_height + p * (d.span - x_kay_r)) - d_kayaoi,
+        d.eaves_height + p * (d.span - x_kay_r),
+        p,
+        {keep_below_right},
+        "kayaoi",
+        9
+    ));
 
-    const Plane ridge_keep_l = Plane::from_point_normal(Point(x_ridge, 0.0, 0.0), -X);
-    const Plane ridge_keep_r = Plane::from_point_normal(Point(x_ridge, 0.0, 0.0), X);
-    const Plane eave_keep_l = Plane::from_point_normal(Point(x_eave_l, 0.0, 0.0), X);
-    const Plane eave_keep_r = Plane::from_point_normal(Point(x_eave_r, 0.0, 0.0), -X);
-
+    // 6. Sloped *taruki* common rafters (`stage = 10`) meeting at a plumb ridge miter.
+    const double span_y = y1 - y0 - d.rafter_width;
+    const int n_raf = std::max(2, static_cast<int>(std::round(span_y / std::max(200.0, d.rafter_spacing))));
     for (int i = 0; i <= n_raf; ++i) {
         const double yr = (y0 + 0.5 * d.rafter_width) +
-                          total_y * static_cast<double>(i) / static_cast<double>(n_raf);
-        const Point apex_pt = Point(x_ridge, yr, z_apex);
-        const Point l_start = apex_pt - u_left * (run_l + ext) + n_left * (0.5 * d.rafter_depth);
-        const Point l_end = apex_pt + u_left * ext + n_left * (0.5 * d.rafter_depth);
-        _members.push_back(make_straight_member(
-            l_start,
-            l_end,
-            d.rafter_width,
-            d.rafter_depth,
-            n_left,
-            {eave_keep_l, ridge_keep_l},
-            "rafter",
-            rafter_stage
+                          span_y * static_cast<double>(i) / static_cast<double>(n_raf);
+        _members.push_back(make_sloped_rafter_xz(
+            x_eave_l, x_ridge, yr, d.rafter_width, d.rafter_depth, x_ridge, z_apex, p, "rafter", 10
         ));
-
-        const Point r_start = apex_pt - u_right * ext + n_right * (0.5 * d.rafter_depth);
-        const Point r_end = apex_pt + u_right * (run_r + ext) + n_right * (0.5 * d.rafter_depth);
-        _members.push_back(make_straight_member(
-            r_start,
-            r_end,
-            d.rafter_width,
-            d.rafter_depth,
-            n_right,
-            {ridge_keep_r, eave_keep_r},
-            "rafter",
-            rafter_stage
+        _members.push_back(make_sloped_rafter_xz(
+            x_ridge, x_eave_r, yr, d.rafter_width, d.rafter_depth, x_ridge, z_apex, -p, "rafter", 10
         ));
     }
 
@@ -1833,155 +2230,505 @@ FrameGuide::FrameGuide(const HanegiLeverFrame& d, double offset_x)
 
     const int n_bents = std::max(2, d.bents);
     const int sub = std::max(1, d.levers_per_bay);
+    const double total_y = (n_bents - 1) * d.bay_spacing;
     const double y0 = -d.gable_overhang;
-    const double y1 = (n_bents - 1) * d.bay_spacing + d.gable_overhang;
-    const double p = std::max(0.0, d.lever_pitch);
-    const bool pitched = p > 1e-4;
+    const double y1 = total_y + d.gable_overhang;
 
-    const Vector n_lev = Vector(-p, 0.0, 1.0).normalized();
-    const Plane keep_below_lev = Plane::from_point_normal(Point(0.0, 0.0, d.height), -n_lev);
+    const double p_ji = std::max(0.18, d.ji_pitch);
+    const double p_hien = std::clamp(d.hien_pitch, 0.06, p_ji - 0.06);
+    const double p_no = std::max(0.32, d.noyane_pitch);
 
-    const double z_soffit_0 = d.height;
-    const double z_soffit_1 = d.height + p * d.spine_span;
-    const double z_col0_top = z_soffit_0 - d.keta_depth;
-    const double z_col1_top = z_soffit_1 - d.keta_depth;
+    const double x_moya_l = -0.5 * d.moya_span;
+    const double x_moya_r = 0.5 * d.moya_span;
+    const double x_wall_r = x_moya_r + d.aisle_span;
+    const double x_wall_l = -x_wall_r;
 
-    // 1. Interior spine *hashira* columns and base shoes.
+    // Analytical geometry in local outward coordinate `u = s * (x - x_wall)` (`u = 0` at outer wall, `u = u_eave` at eave tip).
+    const double u_eave = std::max(1800.0, d.eave_overhang);
+    const double u_moya = -d.aisle_span;
+    const double u_ji_0 = -300.0;
+    const double u_ji_1 = 0.52 * u_eave;
+    const double u_kioi = u_ji_1 - 95.0;
+    const double u_hien_0 = u_kioi - 540.0;
+    const double u_uke = u_hien_0 + 75.0;
+    const double u_kayaoi = u_eave - 135.0;
+
+    const double w_raf = 76.0;
+    const double h_ji = 96.0;
+    const double h_hien = 90.0;
+    const double h_no = 100.0;
+    const double dz_ji = h_ji * std::sqrt(1.0 + p_ji * p_ji);
+    const double dz_hien = h_hien * std::sqrt(1.0 + p_hien * p_hien);
+
+    const double z_eaves = d.eaves_height;
+    const double z_ji_top_0 = z_eaves + dz_ji;
+    const double z_ji_top_kioi = (z_eaves - p_ji * u_kioi) + dz_ji;
+    const double z_hien_bot_kioi = z_ji_top_kioi + 108.0;
+    const double z_hien_top_kayaoi =
+        (z_hien_bot_kioi - p_hien * (u_kayaoi - u_kioi)) + dz_hien;
+    const double w_kayaoi = 160.0;
+    const double z_kayaoi_top = z_hien_top_kayaoi + 0.5 * w_kayaoi * p_hien + 115.0;
+
+    // Fulcrum height of *hanegi-makura* over *ji-daruki* at `u = 0` sets exact lever slope `p_lev` lifting *kayaoi*.
+    const double dz_makura = std::max(185.0, d.hanegi_pitch * 860.0);
+    const double z_makura_top_0 = z_ji_top_0 + dz_makura;
+    const double p_lev = std::max(0.10, (z_makura_top_0 - z_kayaoi_top) / u_kayaoi);
+
+    const double dz_lev_root = d.lever_root_depth * std::sqrt(1.0 + p_lev * p_lev);
+    const double dz_lev_tip = d.lever_tip_depth * std::sqrt(1.0 + p_lev * p_lev);
+    const double z_han_bot_moya = z_makura_top_0 - p_lev * u_moya;
+    const double z_osae_top =
+        z_han_bot_moya + dz_lev_root + 0.5 * d.column_size * p_lev + 195.0;
+
+    // Upper *noyane* weather roof soffit rising inward at `p_no` from above the outer *hanegi* nose to the central ridge `x = 0`.
+    const double z_no_at_kayaoi = z_kayaoi_top + dz_lev_tip + 95.0;
+    const double z_no_apex = z_no_at_kayaoi + p_no * (x_wall_r + u_kayaoi);
+
+    const double z_soseki_top = 140.0;
+    const double col_wall = 0.92 * d.column_size;
+    const double z_wall_col_top = z_eaves - 230.0;
+    const double z_moya_col_top = d.double_sided
+                                      ? (z_han_bot_moya - 240.0)
+                                      : (z_han_bot_moya - 240.0);
+    const double z_rear_soffit = z_no_apex - p_no * (0.5 * d.moya_span);
+    const double z_rear_col_top = z_rear_soffit - 230.0;
+
+    // 1. Stone *soseki* plinths (`stage = 0`) and inner *moya-bashira* + outer *gawa-bashira* columns (`stage = 1`).
+    std::vector<PostRef> posts;
     for (int b = 0; b < n_bents; ++b) {
         const double yc = b * d.bay_spacing;
-        const SupportSpec s0 = make_shoe(0.0, yc, 0.0, d.column_size);
-        const SupportSpec s1 = make_shoe(d.spine_span, yc, 0.0, d.column_size);
-        _supports.push_back(s0);
-        _supports.push_back(s1);
-
-        _members.push_back(make_straight_member(
-            Point(0.0, yc, s0.height),
-            Point(0.0, yc, z_col0_top),
-            d.column_size,
-            d.column_size,
-            X,
-            {},
-            "column",
-            0
-        ));
-        _members.push_back(make_straight_member(
-            Point(d.spine_span, yc, s1.height),
-            Point(d.spine_span, yc, z_col1_top),
-            d.column_size,
-            d.column_size,
-            X,
-            {},
-            "column",
-            0
-        ));
-    }
-
-    // 2. Longitudinal *keta* fulcrum girders (*hanegi-makura*) on top of spine columns.
-    if (pitched) {
-        _members.push_back(make_beveled_purlin(
-            0.0, y0, y1, d.keta_width, z_col0_top, z_soffit_0, p, {keep_below_lev}, "keta", 1
-        ));
-        _members.push_back(make_beveled_purlin(
-            d.spine_span, y0, y1, d.keta_width, z_col1_top, z_soffit_1, p, {keep_below_lev}, "keta", 1
-        ));
-    } else {
-        _members.push_back(make_straight_member(
-            Point(0.0, y0, z_col0_top + 0.5 * d.keta_depth),
-            Point(0.0, y1, z_col0_top + 0.5 * d.keta_depth),
-            d.keta_width,
-            d.keta_depth,
-            Z,
-            {},
-            "keta",
-            1
-        ));
-        _members.push_back(make_straight_member(
-            Point(d.spine_span, y0, z_col1_top + 0.5 * d.keta_depth),
-            Point(d.spine_span, y1, z_col1_top + 0.5 * d.keta_depth),
-            d.keta_width,
-            d.keta_depth,
-            Z,
-            {},
-            "keta",
-            1
-        ));
-    }
-
-    // 3. Closely spaced *hanegi* tapered lever beams cantilevering past the fulcrum spine.
-    const double cos_p = 1.0 / std::sqrt(1.0 + p * p);
-    const double root_dz = d.lever_root_depth / cos_p;
-    const double tip_dz = d.lever_tip_depth / cos_p;
-    const double x_left_tip = -std::max(0.5 * d.keta_width, d.cantilever_left);
-    const double x_right_tip = d.spine_span + std::max(0.5 * d.keta_width, d.cantilever_right);
-    const double x_ful_l = -0.5 * d.keta_width;
-    const double x_ful_r = d.spine_span + 0.5 * d.keta_width;
-
-    const int n_levers = (n_bents - 1) * sub + 1;
-    for (int i = 0; i < n_levers; ++i) {
-        const double yl = d.bay_spacing * static_cast<double>(i) / static_cast<double>(sub);
-        std::vector<Polyline> secs;
-        if (x_left_tip < x_ful_l - 20.0) {
-            const double zt = d.height + root_dz + p * x_left_tip;
-            const double zb = pitched ? (d.height + p * x_left_tip) : (zt - tip_dz);
-            secs.push_back(rafter_section_xz(x_left_tip, yl, d.lever_width, zb, zt));
-        }
-        secs.push_back(rafter_section_xz(
-            x_ful_l, yl, d.lever_width, d.height + p * x_ful_l, d.height + root_dz + p * x_ful_l
-        ));
-        secs.push_back(rafter_section_xz(
-            x_ful_r, yl, d.lever_width, d.height + p * x_ful_r, d.height + root_dz + p * x_ful_r
-        ));
-        if (x_right_tip > x_ful_r + 20.0) {
-            const double zt = d.height + root_dz + p * x_right_tip;
-            secs.push_back(rafter_section_xz(x_right_tip, yl, d.lever_width, zt - tip_dz, zt));
-        }
-        _members.push_back(make_variable_member(secs, {}, "hanegi", 2));
-    }
-
-    // 4. Upper counterweight anchor girder (*hanegi-osae*) when pitched, plus longitudinal roof/eave purlins.
-    int purlin_stage = 3;
-    double x_purlin_0 = x_left_tip;
-    if (pitched) {
-        const double osae_d = 0.85 * d.keta_depth;
-        const Point osae_c = Point(0.0, 0.0, d.height + root_dz) + n_lev * (0.5 * osae_d);
-        _members.push_back(make_straight_member(
-            Point(osae_c[0], y0, osae_c[2]),
-            Point(osae_c[0], y1, osae_c[2]),
-            d.keta_width,
-            osae_d,
-            n_lev,
-            {},
-            "keta",
-            3
-        ));
-        purlin_stage = 4;
-        x_purlin_0 = std::min(x_right_tip - 400.0, 0.65 * d.keta_width + 260.0);
-    }
-
-    if (d.purlin_spacing > 50.0 && x_right_tip - x_purlin_0 > 300.0) {
-        const double pw = 120.0;
-        const double pd = 150.0;
-        const double span_p = x_right_tip - x_purlin_0 - pw;
-        const int n_pur = std::max(2, static_cast<int>(std::round(span_p / d.purlin_spacing)));
-        for (int k = 0; k <= n_pur; ++k) {
-            const double xp = (x_purlin_0 + 0.5 * pw) +
-                              span_p * static_cast<double>(k) / static_cast<double>(n_pur);
-            const Point pc = Point(xp, 0.0, d.height + root_dz + p * xp) + n_lev * (0.5 * pd);
+        if (d.double_sided) {
+            _blocks.push_back(make_soseki_plinth(x_wall_l, yc, z_soseki_top, col_wall, 0));
+            const size_t idx_wl = _members.size();
             _members.push_back(make_straight_member(
-                Point(pc[0], y0, pc[2]),
-                Point(pc[0], y1, pc[2]),
-                pw,
-                pd,
-                n_lev,
+                Point(x_wall_l, yc, z_soseki_top),
+                Point(x_wall_l, yc, z_wall_col_top),
+                col_wall,
+                col_wall,
+                X,
                 {},
-                "purlin",
-                purlin_stage
+                "hashira",
+                1
+            ));
+            posts.push_back(PostRef{idx_wl, x_wall_l, yc, col_wall, col_wall, z_soseki_top, z_wall_col_top});
+        }
+
+        const double z_ml_top = d.double_sided ? z_moya_col_top : z_rear_col_top;
+        _blocks.push_back(make_soseki_plinth(x_moya_l, yc, z_soseki_top, d.column_size, 0));
+        const size_t idx_ml = _members.size();
+        _members.push_back(make_straight_member(
+            Point(x_moya_l, yc, z_soseki_top),
+            Point(x_moya_l, yc, z_ml_top),
+            d.column_size,
+            d.column_size,
+            X,
+            {},
+            "hashira",
+            1
+        ));
+        posts.push_back(PostRef{idx_ml, x_moya_l, yc, d.column_size, d.column_size, z_soseki_top, z_ml_top});
+
+        _blocks.push_back(make_soseki_plinth(x_moya_r, yc, z_soseki_top, d.column_size, 0));
+        const size_t idx_mr = _members.size();
+        _members.push_back(make_straight_member(
+            Point(x_moya_r, yc, z_soseki_top),
+            Point(x_moya_r, yc, z_moya_col_top),
+            d.column_size,
+            d.column_size,
+            X,
+            {},
+            "hashira",
+            1
+        ));
+        posts.push_back(PostRef{idx_mr, x_moya_r, yc, d.column_size, d.column_size, z_soseki_top, z_moya_col_top});
+
+        _blocks.push_back(make_soseki_plinth(x_wall_r, yc, z_soseki_top, col_wall, 0));
+        const size_t idx_wr = _members.size();
+        _members.push_back(make_straight_member(
+            Point(x_wall_r, yc, z_soseki_top),
+            Point(x_wall_r, yc, z_wall_col_top),
+            col_wall,
+            col_wall,
+            X,
+            {},
+            "hashira",
+            1
+        ));
+        posts.push_back(PostRef{idx_wr, x_wall_r, yc, col_wall, col_wall, z_soseki_top, z_wall_col_top});
+    }
+
+    // 2. Penetrating *nuki* tie-rails (`stages = 2, 3`) + transverse aisle/core *kōryō* tie beams (`stage = 4`).
+    const double nw = 0.26 * d.column_size;
+    const double nh = 0.66 * d.column_size;
+    const double n_tail = 0.80 * d.column_size;
+    const double z_ashi_y = z_soseki_top + 340.0;
+    const double z_ashi_x = z_ashi_y + nh + 24.0;
+    const double z_uchi_y = 2240.0;
+    const double z_uchi_x = z_uchi_y + nh + 24.0;
+    const double x_nuki_l = (d.double_sided ? x_wall_l : x_moya_l) - n_tail;
+    const double x_nuki_r = x_wall_r + n_tail;
+
+    if (d.double_sided) {
+        append_y_nuki(_members, posts, x_wall_l, -n_tail, total_y + n_tail, nw, nh, z_ashi_y, 2);
+        append_y_nuki(_members, posts, x_wall_l, -n_tail, total_y + n_tail, nw, nh, z_uchi_y, 2);
+    } else {
+        append_engawa_deck(
+            _members, x_moya_r, d.column_size, x_wall_r, col_wall, n_bents, d.bay_spacing, 540.0, 2, 3
+        );
+    }
+    append_y_nuki(_members, posts, x_moya_l, -n_tail, total_y + n_tail, nw, nh, z_ashi_y, 2);
+    append_y_nuki(_members, posts, x_moya_r, -n_tail, total_y + n_tail, nw, nh, z_ashi_y, 2);
+    if (d.double_sided)
+        append_y_nuki(_members, posts, x_wall_r, -n_tail, total_y + n_tail, nw, nh, z_ashi_y, 2);
+    append_y_nuki(_members, posts, x_moya_l, -n_tail, total_y + n_tail, nw, nh, z_uchi_y, 2);
+    append_y_nuki(_members, posts, x_moya_r, -n_tail, total_y + n_tail, nw, nh, z_uchi_y, 2);
+    append_y_nuki(_members, posts, x_wall_r, -n_tail, total_y + n_tail, nw, nh, z_uchi_y, 2);
+
+    const double x_ashi_r = d.double_sided ? x_nuki_r : (x_moya_r + n_tail);
+    for (int b = 0; b < n_bents; ++b) {
+        const double yc = b * d.bay_spacing;
+        if (b == 0 || b == n_bents - 1)
+            append_x_nuki(_members, posts, x_nuki_l, x_ashi_r, yc, nw, nh, z_ashi_x, 3);
+        append_x_nuki(_members, posts, x_nuki_l, x_nuki_r, yc, nw, nh, z_uchi_x, 3);
+
+        // Transverse *tsunagi-bari* & central *moya-bari* resting directly on the continuous transverse *uchinori-nuki*!
+        const double z_bari_0 = z_uchi_x + nh;
+        const double h_bari = 210.0;
+        const double w_bari = 0.78 * d.column_size;
+        _members.push_back(make_straight_member(
+            Point(x_moya_l + 0.5 * d.column_size, yc, z_bari_0 + 0.5 * h_bari),
+            Point(x_moya_r - 0.5 * d.column_size, yc, z_bari_0 + 0.5 * h_bari),
+            w_bari,
+            h_bari,
+            Z,
+            {},
+            "wagoya_beam",
+            4
+        ));
+        _members.push_back(make_straight_member(
+            Point(x_moya_r + 0.5 * d.column_size, yc, z_bari_0 + 0.5 * h_bari),
+            Point(x_wall_r - 0.5 * col_wall, yc, z_bari_0 + 0.5 * h_bari),
+            w_bari,
+            h_bari,
+            Z,
+            {},
+            "wagoya_beam",
+            4
+        ));
+        if (d.double_sided) {
+            _members.push_back(make_straight_member(
+                Point(x_wall_l + 0.5 * col_wall, yc, z_bari_0 + 0.5 * h_bari),
+                Point(x_moya_l - 0.5 * d.column_size, yc, z_bari_0 + 0.5 * h_bari),
+                w_bari,
+                h_bari,
+                Z,
+                {},
+                "wagoya_beam",
+                4
             ));
         }
     }
 
-    if (std::abs(offset_x) > 1e-6)
-        shift_x(offset_x);
+    // Rafter Y-stations across `[y0, y1]`.
+    const double span_y = y1 - y0 - w_raf;
+    const int n_raf = std::max(2, static_cast<int>(std::round(span_y / std::max(200.0, d.rafter_spacing))));
+
+    // Helper building one complete *futatsu-daruki + hanegi + noyane* eave side (`side = +1` right, `-1` left).
+    const std::vector<double> sides = d.double_sided ? std::vector<double>{-1.0, 1.0} : std::vector<double>{1.0};
+    for (double s : sides) {
+        const double x_wall = s * x_wall_r;
+        const double x_moya = s * x_moya_r;
+        const double m_ji = -s * p_ji;
+        const double m_hien = -s * p_hien;
+        const double m_lev = -s * p_lev;
+        const double m_no = -s * p_no;
+
+        const Plane below_ji_bot = plane_keep_below_xz(x_wall, z_eaves, m_ji);
+        const Plane above_ji_top = plane_keep_above_xz(x_wall, z_ji_top_0, m_ji);
+        const Plane below_hien_bot = plane_keep_below_xz(x_wall + s * u_kioi, z_hien_bot_kioi, m_hien);
+        const Plane above_hien_top =
+            plane_keep_above_xz(x_wall + s * u_kioi, z_hien_bot_kioi + dz_hien, m_hien);
+        const Plane below_han_bot = plane_keep_below_xz(x_wall, z_makura_top_0, m_lev);
+        const Plane above_han_top_root =
+            plane_keep_above_xz(x_wall, z_makura_top_0 + dz_lev_root, m_lev);
+        const Plane below_no_bot = plane_keep_below_xz(0.0, z_no_apex, m_no);
+
+        // 3a. Outer *marugeta* (`stage = 5`) & inner *moya-geta* (`stage = 5`) atop columns.
+        _members.push_back(make_beveled_purlin(
+            x_wall, y0, y1, col_wall, z_wall_col_top, z_eaves, p_ji, {below_ji_bot}, "keta", 5
+        ));
+        _members.push_back(make_beveled_purlin(
+            x_moya, y0, y1, d.column_size, z_moya_col_top, z_han_bot_moya, p_lev, {below_han_bot}, "keta", 5
+        ));
+
+        // 3b. Lower exposed *ji-daruki* base rafters (`stage = 6`).
+        const double x_ji_a = std::min(x_wall + s * u_ji_0, x_wall + s * u_ji_1);
+        const double x_ji_b = std::max(x_wall + s * u_ji_0, x_wall + s * u_ji_1);
+        for (int i = 0; i <= n_raf; ++i) {
+            const double yr = (y0 + 0.5 * w_raf) + span_y * static_cast<double>(i) / static_cast<double>(n_raf);
+            _members.push_back(make_sloped_rafter_xz(
+                x_ji_a, x_ji_b, yr, w_raf, h_ji, x_wall, z_eaves, m_ji, "rafter", 6
+            ));
+        }
+
+        // 3c. *Kioi* & inner *kioi-uke* battens (`stage = 7`) + *hanegi-makura* fulcrum girder (`stage = 7`).
+        _members.push_back(make_wedged_purlin(
+            x_wall + s * u_uke,
+            y0,
+            y1,
+            90.0,
+            z_ji_top_0 - p_ji * u_uke - 60.0,
+            z_hien_bot_kioi - p_hien * (u_uke - u_kioi) + 60.0,
+            {above_ji_top, below_hien_bot},
+            "kayaoi",
+            7
+        ));
+        _members.push_back(make_wedged_purlin(
+            x_wall + s * u_kioi,
+            y0,
+            y1,
+            135.0,
+            z_ji_top_kioi - 80.0,
+            z_hien_bot_kioi + 80.0,
+            {above_ji_top, below_hien_bot},
+            "kayaoi",
+            7
+        ));
+        _members.push_back(make_wedged_purlin(
+            x_wall,
+            y0,
+            y1,
+            col_wall,
+            z_ji_top_0 - 90.0,
+            z_makura_top_0 + 90.0,
+            {above_ji_top, below_han_bot},
+            "keta",
+            7
+        ));
+
+        // 3d. Outer upward-tilted *hien-daruki* flying rafters (`stage = 8`) + heavy *kayaoi* eave fascia (`stage = 9`).
+        const double x_hien_a = std::min(x_wall + s * u_hien_0, x_wall + s * u_eave);
+        const double x_hien_b = std::max(x_wall + s * u_hien_0, x_wall + s * u_eave);
+        for (int i = 0; i <= n_raf; ++i) {
+            const double yr = (y0 + 0.5 * w_raf) + span_y * static_cast<double>(i) / static_cast<double>(n_raf);
+            _members.push_back(make_sloped_rafter_xz(
+                x_hien_a,
+                x_hien_b,
+                yr,
+                w_raf,
+                h_hien,
+                x_wall + s * u_kioi,
+                z_hien_bot_kioi,
+                m_hien,
+                "rafter",
+                8
+            ));
+        }
+
+        _members.push_back(make_wedged_purlin(
+            x_wall + s * u_kayaoi,
+            y0,
+            y1,
+            w_kayaoi,
+            z_hien_top_kayaoi - 90.0,
+            z_kayaoi_top + 60.0,
+            {above_hien_top, below_han_bot},
+            "kayaoi",
+            9
+        ));
+
+        // 3e. Tapered *hanegi* lever beams (`stage = 10`) pivoting over *hanegi-makura* from *moya-geta* to *kayaoi*.
+        const double u_tail = u_moya - 0.5 * d.column_size - 80.0;
+        const double u_nose = u_kayaoi + 0.45 * w_kayaoi;
+        const int n_levers = (n_bents - 1) * sub + 1;
+        for (int i = 0; i < n_levers; ++i) {
+            const double yl = d.bay_spacing * static_cast<double>(i) / static_cast<double>(sub);
+            std::vector<double> us = {u_tail, 0.0, u_nose};
+            std::vector<double> dzs = {dz_lev_root, dz_lev_root, dz_lev_tip};
+            if (s < 0.0) {
+                std::reverse(us.begin(), us.end());
+                std::reverse(dzs.begin(), dzs.end());
+            }
+            std::vector<Polyline> secs;
+            for (size_t k = 0; k < us.size(); ++k) {
+                const double xk = x_wall + s * us[k];
+                const double zb = z_makura_top_0 - p_lev * us[k];
+                secs.push_back(rafter_section_xz(xk, yl, d.lever_width, zb, zb + dzs[k]));
+            }
+            _members.push_back(make_variable_member(secs, {}, "hanegi", 10));
+        }
+
+        // 3f. *Hanegi-osae* counterweight girder (`stage = 11`) pressing down on the inner *hanegi* tails + *noyane* upper roof (`stages = 12..14`).
+        const Plane flat_osae_top = plane_keep_below_xz(x_moya, z_osae_top, 0.0);
+        _members.push_back(make_wedged_purlin(
+            x_moya,
+            y0,
+            y1,
+            d.column_size,
+            z_han_bot_moya + dz_lev_root - 90.0,
+            z_osae_top + 40.0,
+            {above_han_top_root, flat_osae_top},
+            "keta",
+            11
+        ));
+
+        // Eave *no-geta* filler on top of outer *hanegi* tips (`stage = 13`).
+        const double slope_taper_top =
+            ((z_makura_top_0 + dz_lev_root) - (z_makura_top_0 - p_lev * u_nose + dz_lev_tip)) / u_nose;
+        const Plane above_han_taper = plane_keep_above_xz(
+            x_wall, z_makura_top_0 + dz_lev_root, -s * slope_taper_top
+        );
+        _members.push_back(make_wedged_purlin(
+            x_wall + s * u_kayaoi,
+            y0,
+            y1,
+            135.0,
+            z_kayaoi_top + dz_lev_tip - 80.0,
+            z_no_at_kayaoi + 90.0,
+            {above_han_taper, below_no_bot},
+            "wagoya_purlin",
+            13
+        ));
+
+        // Two *noyane* purlin lines (`x = x_moya` over *hanegi-osae*, and `u_out = -120` just inboard of fulcrum on flat *hanegi* back).
+        const double pur_w = 150.0;
+        const double x_no_mid = x_wall - s * 120.0;
+        const double z_nomoya_moya_sof = z_no_apex - p_no * std::abs(x_moya);
+        const double z_nomoya_moya_bot = std::max(z_osae_top + 90.0, z_nomoya_moya_sof - pur_w);
+        const double z_han_top_mid = z_makura_top_0 + 120.0 * p_lev + dz_lev_root;
+        const double z_nomoya_wall_sof = z_no_apex - p_no * std::abs(x_no_mid);
+        const double z_nomoya_wall_bot = std::max(z_han_top_mid + 90.0, z_nomoya_wall_sof - pur_w);
+
+        for (int b = 0; b < n_bents; ++b) {
+            const double yc = b * d.bay_spacing;
+            _members.push_back(make_straight_member(
+                Point(x_moya, yc, z_osae_top),
+                Point(x_moya, yc, z_nomoya_moya_bot),
+                d.lever_width,
+                d.lever_width,
+                X,
+                {},
+                "wagoya_post",
+                12
+            ));
+            _members.push_back(make_straight_member(
+                Point(x_no_mid, yc, z_han_top_mid - 50.0),
+                Point(x_no_mid, yc, z_nomoya_wall_bot),
+                d.lever_width,
+                d.lever_width,
+                X,
+                {above_han_top_root},
+                "wagoya_post",
+                12
+            ));
+        }
+
+        _members.push_back(make_beveled_purlin(
+            x_moya, y0, y1, pur_w, z_nomoya_moya_bot, z_nomoya_moya_sof, p_no, {below_no_bot}, "wagoya_purlin", 13
+        ));
+        _members.push_back(make_beveled_purlin(
+            x_no_mid, y0, y1, pur_w, z_nomoya_wall_bot, z_nomoya_wall_sof, p_no, {below_no_bot}, "wagoya_purlin", 13
+        ));
+
+        // Upper *no-daruki* weather rafters (`stage = 14`).
+        const double x_no_a = std::min(0.0, x_wall + s * u_eave);
+        const double x_no_b = std::max(0.0, x_wall + s * u_eave);
+        for (int i = 0; i <= n_raf; ++i) {
+            const double yr = (y0 + 0.5 * w_raf) + span_y * static_cast<double>(i) / static_cast<double>(n_raf);
+            _members.push_back(make_sloped_rafter_xz(
+                x_no_a, x_no_b, yr, w_raf, h_no, 0.0, z_no_apex, m_no, "rafter", 14
+            ));
+        }
+    }
+
+    // Rear single-tier slope on `-X` when `double_sided` is false (`single_engawa_hanegi`).
+    if (!d.double_sided) {
+        if (z_rear_col_top > z_uchi_y + 2.5 * nh + 400.0) {
+            append_y_nuki(
+                _members,
+                posts,
+                x_moya_l,
+                -n_tail,
+                total_y + n_tail,
+                nw,
+                nh,
+                z_rear_col_top - nh - 380.0,
+                2
+            );
+        }
+        const Plane below_rear = plane_keep_below_xz(0.0, z_no_apex, p_no);
+        _members.push_back(make_beveled_purlin(
+            x_moya_l, y0, y1, d.column_size, z_rear_col_top, z_rear_soffit, p_no, {below_rear}, "keta", 5
+        ));
+        const double x_rear_eave = x_moya_l - 1150.0;
+        const double x_rear_kay = x_rear_eave + 110.0;
+        _members.push_back(make_beveled_purlin(
+            x_rear_kay,
+            y0,
+            y1,
+            100.0,
+            (z_no_apex + p_no * x_rear_kay) - 115.0,
+            z_no_apex + p_no * x_rear_kay,
+            p_no,
+            {below_rear},
+            "kayaoi",
+            13
+        ));
+        for (int i = 0; i <= n_raf; ++i) {
+            const double yr = (y0 + 0.5 * w_raf) + span_y * static_cast<double>(i) / static_cast<double>(n_raf);
+            _members.push_back(make_sloped_rafter_xz(
+                x_rear_eave, 0.0, yr, w_raf, h_no, 0.0, z_no_apex, p_no, "rafter", 14
+            ));
+        }
+    }
+
+    // Central *munazuka* ridge struts & pentagonal *munagi* ridgepole (`stages = 12, 13`).
+    const double z_bari_top = z_uchi_x + nh + 210.0;
+    const double pur_w = 160.0;
+    const double z_munagi_bot = z_no_apex - 1.12 * pur_w;
+    std::vector<PostRef> muna_posts;
+    for (int b = 0; b < n_bents; ++b) {
+        const double yc = b * d.bay_spacing;
+        const size_t idx_mp = _members.size();
+        _members.push_back(make_straight_member(
+            Point(0.0, yc, z_bari_top),
+            Point(0.0, yc, z_munagi_bot),
+            d.lever_width,
+            d.lever_width,
+            X,
+            {},
+            "wagoya_post",
+            12
+        ));
+        muna_posts.push_back(PostRef{idx_mp, 0.0, yc, d.lever_width, d.lever_width, z_bari_top, z_munagi_bot});
+    }
+    append_y_nuki(
+        _members,
+        muna_posts,
+        0.0,
+        -n_tail,
+        total_y + n_tail,
+        0.28 * d.lever_width,
+        0.68 * d.lever_width,
+        0.5 * (z_bari_top + z_munagi_bot),
+        12
+    );
+    _members.push_back(make_beveled_purlin(
+        0.0,
+        y0,
+        y1,
+        pur_w,
+        z_munagi_bot,
+        z_no_apex,
+        p_no,
+        {plane_keep_below_xz(0.0, z_no_apex, p_no), plane_keep_below_xz(0.0, z_no_apex, -p_no)},
+        "wagoya_purlin",
+        13
+    ));
+
+    // Shift local origin so leftmost point starts near `x = 0` before applying `offset_x`.
+    const double x_leftmost = d.double_sided ? (x_wall_l - u_eave) : (x_moya_l - 1150.0);
+    shift_x(-x_leftmost + offset_x);
     draw();
 }
 
@@ -1990,222 +2737,478 @@ FrameGuide::FrameGuide(const KumimonoBracketFrame& d, double offset_x)
 
     const int nx = std::max(1, d.bays_x);
     const int ny = std::max(1, d.bays_y);
-    const int n_steps = std::clamp(d.steps, 1, 4);
-    const double step_p = std::max(260.0, d.step_projection);
-    const double daito_bot = 1.10 * d.column_size;
-    const double daito_top = 1.34 * d.column_size;
-    const double makito_bot = 1.05 * d.hijiki_width;
-    const double makito_top = std::min(step_p - 60.0, 1.32 * d.hijiki_width);
-    const double arm_tail = 0.5 * makito_top + 95.0;
-    const double tip_chamfer = 80.0;
+    const int n_steps = std::clamp(d.steps, 1, 3);
+    const int inter = std::max(0, d.intercolumnar_sets);
+    const double D = std::max(180.0, d.column_size);
+    const double s = std::max(1.10 * D, d.step_projection);
 
-    // Collect perimeter *hashira* column coordinates around the rectangular hall.
-    std::vector<std::pair<double, double>> cols;
+    const double total_x = nx * d.bay_x;
+    const double total_y = ny * d.bay_y;
+
+    // *Kiwari* modular proportions derived from pillar diameter `D`.
+    const double z_soseki_top = 140.0;
+    const double z_col_top = z_soseki_top + d.column_height;
+    const double w_kashira = 0.44 * D;
+    const double h_kashira = 0.76 * D;
+    const double z_kashira_bot = z_col_top - h_kashira;
+    const double kibana_proj = 1.15 * D;
+
+    const double w_daiwa = 1.08 * D;
+    const double h_daiwa = 0.42 * D;
+    const double z_daiwa_top = z_col_top + h_daiwa;
+    const double daiwa_proj = 1.28 * D;
+
+    const double w_hijiki = 0.40 * D;
+    const double h_hijiki = 0.56 * D;
+    const double h_masu = 0.40 * D;
+    const double daito_bot = 1.04 * D;
+    const double daito_top = 1.24 * D;
+    const double makito_bot = 0.50 * D;
+    const double makito_top = 0.62 * D;
+    const double tail = 0.5 * makito_top + 0.24 * D;
+    const double chamfer = 0.28 * D;
+
+    // 1. Perimeter *soseki* plinths (`stage = 0`) and *hashira* columns (`stage = 1`) with open-top *kashiranuki* crown slots.
+    std::vector<PostRef> cols;
     for (int ix = 0; ix <= nx; ++ix) {
         for (int iy = 0; iy <= ny; ++iy) {
             if (ix > 0 && ix < nx && iy > 0 && iy < ny)
                 continue;
-            cols.emplace_back(ix * d.bay_x, iy * d.bay_y);
+            const double cx = ix * d.bay_x;
+            const double cy = iy * d.bay_y;
+            _blocks.push_back(make_soseki_plinth(cx, cy, z_soseki_top, D, 0));
+
+            MemberSpec col = make_straight_member(
+                Point(cx, cy, z_soseki_top), Point(cx, cy, z_col_top), D, D, X, {}, "hashira", 1
+            );
+            if (iy == 0 || iy == ny) {
+                col.subtractions.push_back(make_axis_box_cutter(
+                    cx - 0.5 * D - 20.0,
+                    cx + 0.5 * D + 20.0,
+                    cy - 0.5 * w_kashira,
+                    cy + 0.5 * w_kashira,
+                    z_kashira_bot,
+                    z_col_top + 20.0
+                ));
+            }
+            if (ix == 0 || ix == nx) {
+                col.subtractions.push_back(make_axis_box_cutter(
+                    cx - 0.5 * w_kashira,
+                    cx + 0.5 * w_kashira,
+                    cy - 0.5 * D - 20.0,
+                    cy + 0.5 * D + 20.0,
+                    z_kashira_bot,
+                    z_col_top + 20.0
+                ));
+            }
+            const size_t idx_c = _members.size();
+            _members.push_back(col);
+            cols.push_back(PostRef{idx_c, cx, cy, D, D, z_soseki_top, z_kashira_bot});
         }
     }
 
-    double z_cap = 0.0;
-    for (const std::pair<double, double>& c : cols) {
-        const SupportSpec shoe = make_shoe(c.first, c.second, 0.0, d.column_size);
-        z_cap = shoe.height + d.column_height;
-        _supports.push_back(shoe);
+    // 2. Penetrating *ashigatame-nuki* & *uchinori-nuki* wall tie-rails (`stages = 2..5`).
+    const double nw = 0.25 * D;
+    const double nh = 0.62 * D;
+    const double n_tail = 0.72 * D;
+    const double z_ashi_x = z_soseki_top + 360.0;
+    const double z_ashi_y = z_ashi_x + nh + 24.0;
+    const double z_uchi_x = std::min(z_kashira_bot - 2.0 * nh - 120.0, 2050.0);
+    const double z_uchi_y = z_uchi_x + nh + 24.0;
+
+    append_x_nuki(_members, cols, -n_tail, total_x + n_tail, 0.0, nw, nh, z_ashi_x, 2);
+    append_x_nuki(_members, cols, -n_tail, total_x + n_tail, total_y, nw, nh, z_ashi_x, 2);
+    append_y_nuki(_members, cols, 0.0, -n_tail, total_y + n_tail, nw, nh, z_ashi_y, 3);
+    append_y_nuki(_members, cols, total_x, -n_tail, total_y + n_tail, nw, nh, z_ashi_y, 3);
+
+    append_x_nuki(_members, cols, -n_tail, total_x + n_tail, 0.0, nw, nh, z_uchi_x, 4);
+    append_x_nuki(_members, cols, -n_tail, total_x + n_tail, total_y, nw, nh, z_uchi_x, 4);
+    append_y_nuki(_members, cols, 0.0, -n_tail, total_y + n_tail, nw, nh, z_uchi_y, 5);
+    append_y_nuki(_members, cols, total_x, -n_tail, total_y + n_tail, nw, nh, z_uchi_y, 5);
+
+    // 3. *Kashiranuki* head tie-beams (`stages = 6, 7`) with *kibana* noses + *Daiwa* architrave ring (`stages = 8, 9`).
+    const std::array<double, 2> wall_ys = {0.0, total_y};
+    const std::array<double, 2> wall_xs = {0.0, total_x};
+    std::vector<size_t> kash_x_idx;
+    std::vector<size_t> kash_y_idx;
+    for (double wy : wall_ys) {
+        const Point pa(-kibana_proj, wy, z_kashira_bot + 0.5 * h_kashira);
+        const Point pb(total_x + kibana_proj, wy, z_kashira_bot + 0.5 * h_kashira);
+        kash_x_idx.push_back(_members.size());
         _members.push_back(make_straight_member(
-            Point(c.first, c.second, shoe.height),
-            Point(c.first, c.second, z_cap),
-            d.column_size,
-            d.column_size,
-            X,
-            {},
-            "column",
-            0
-        ));
-    }
-
-    // Stepped *kumimono* tiers at each column head: bearing blocks (*daito* / *makito*) + half-lapped *hijiki* arms.
-    for (const std::pair<double, double>& c : cols) {
-        const double cx = c.first;
-        const double cy = c.second;
-
-        for (int r = 0; r < n_steps; ++r) {
-            const int st_masu = 1 + 3 * r;
-            const int st_x = 2 + 3 * r;
-            const int st_y = 3 + 3 * r;
-            const double z_m0 = z_cap + r * (d.masu_height + d.hijiki_depth);
-            const double z_m1 = z_m0 + d.masu_height;
-            const double z_a0 = z_m1;
-            const double z_a1 = z_a0 + d.hijiki_depth;
-            const double z_lap = 0.5 * (z_a0 + z_a1);
-
-            if (r == 0) {
-                _blocks.push_back(
-                    make_masu_block(cx, cy, z_m0, z_m1, daito_bot, daito_top, st_masu)
-                );
-            } else {
-                for (int ix = -r; ix <= r; ++ix) {
-                    for (int iy = -r; iy <= r; ++iy) {
-                        if (std::abs(ix) + std::abs(iy) > r)
-                            continue;
-                        _blocks.push_back(make_masu_block(
-                            cx + ix * step_p,
-                            cy + iy * step_p,
-                            z_m0,
-                            z_m1,
-                            makito_bot,
-                            makito_top,
-                            st_masu
-                        ));
-                    }
-                }
-            }
-
-            std::vector<size_t> x_indices;
-            std::vector<int> x_ks;
-            for (int ky = -r; ky <= r; ++ky) {
-                const double half_len = (r + 1 - std::abs(ky)) * step_p + arm_tail;
-                const Point pa(cx - half_len, cy + ky * step_p, z_a0 + 0.5 * d.hijiki_depth);
-                const Point pb(cx + half_len, cy + ky * step_p, z_a0 + 0.5 * d.hijiki_depth);
-                const std::vector<Plane> cuts =
-                    make_hijiki_tip_cuts(pa, pb, X, z_a0, d.hijiki_depth, tip_chamfer);
-                x_indices.push_back(_members.size());
-                x_ks.push_back(ky);
-                _members.push_back(make_straight_member(
-                    pa, pb, d.hijiki_width, d.hijiki_depth, Z, cuts, "hijiki", st_x
-                ));
-            }
-
-            std::vector<size_t> y_indices;
-            std::vector<int> y_ks;
-            for (int kx = -r; kx <= r; ++kx) {
-                const double half_len = (r + 1 - std::abs(kx)) * step_p + arm_tail;
-                const Point pa(cx + kx * step_p, cy - half_len, z_a0 + 0.5 * d.hijiki_depth);
-                const Point pb(cx + kx * step_p, cy + half_len, z_a0 + 0.5 * d.hijiki_depth);
-                const std::vector<Plane> cuts =
-                    make_hijiki_tip_cuts(pa, pb, Y, z_a0, d.hijiki_depth, tip_chamfer);
-                y_indices.push_back(_members.size());
-                y_ks.push_back(kx);
-                _members.push_back(make_straight_member(
-                    pa, pb, d.hijiki_width, d.hijiki_depth, Z, cuts, "hijiki", st_y
-                ));
-            }
-
-            for (size_t i = 0; i < x_indices.size(); ++i) {
-                for (size_t j = 0; j < y_indices.size(); ++j) {
-                    const int ky = x_ks[i];
-                    const int kx = y_ks[j];
-                    if (std::abs(kx) + std::abs(ky) > r + 1)
-                        continue;
-                    add_xy_cross_lap(
-                        _members[x_indices[i]],
-                        cy + ky * step_p,
-                        d.hijiki_width,
-                        z_a0,
-                        z_a1,
-                        _members[y_indices[j]],
-                        cx + kx * step_p,
-                        d.hijiki_width,
-                        z_a0,
-                        z_a1,
-                        z_lap,
-                        true
-                    );
-                }
-            }
-        }
-    }
-
-    // Top bearing *makito* blocks and double-ring cruciform *keta* eaves girders.
-    const double x_min = 0.0;
-    const double x_max = nx * d.bay_x;
-    const double y_min = 0.0;
-    const double y_max = ny * d.bay_y;
-    const double reach = n_steps * step_p;
-    const int st_top_masu = 1 + 3 * n_steps;
-    const int st_keta_x = 2 + 3 * n_steps;
-    const int st_keta_y = 3 + 3 * n_steps;
-    const double z_tm0 = z_cap + n_steps * (d.masu_height + d.hijiki_depth);
-    const double z_tm1 = z_tm0 + d.masu_height;
-    const double keta_d = 1.15 * d.hijiki_depth;
-    const double z_k0 = z_tm1;
-    const double z_k1 = z_k0 + keta_d;
-    const double z_klap = 0.5 * (z_k0 + z_k1);
-
-    for (const std::pair<double, double>& c : cols) {
-        const double cx = c.first;
-        const double cy = c.second;
-        _blocks.push_back(make_masu_block(cx, cy, z_tm0, z_tm1, makito_bot, makito_top, st_top_masu));
-        if ( std::abs(cx - x_min) < 1.0 )
-            _blocks.push_back(make_masu_block(cx - reach, cy, z_tm0, z_tm1, makito_bot, makito_top, st_top_masu));
-        if ( std::abs(cx - x_max) < 1.0 )
-            _blocks.push_back(make_masu_block(cx + reach, cy, z_tm0, z_tm1, makito_bot, makito_top, st_top_masu));
-        if ( std::abs(cy - y_min) < 1.0 )
-            _blocks.push_back(make_masu_block(cx, cy - reach, z_tm0, z_tm1, makito_bot, makito_top, st_top_masu));
-        if ( std::abs(cy - y_max) < 1.0 )
-            _blocks.push_back(make_masu_block(cx, cy + reach, z_tm0, z_tm1, makito_bot, makito_top, st_top_masu));
-    }
-
-    const std::array<double, 4> y_lines = {y_min - reach, y_min, y_max, y_max + reach};
-    const std::array<double, 4> x_lines = {x_min - reach, x_min, x_max, x_max + reach};
-    const double gx0 = x_min - reach - d.corner_tail;
-    const double gx1 = x_max + reach + d.corner_tail;
-    const double gy0 = y_min - reach - d.corner_tail;
-    const double gy1 = y_max + reach + d.corner_tail;
-
-    std::vector<size_t> kx_idx;
-    for (double yl : y_lines) {
-        kx_idx.push_back(_members.size());
-        _members.push_back(make_straight_member(
-            Point(gx0, yl, z_k0 + 0.5 * keta_d),
-            Point(gx1, yl, z_k0 + 0.5 * keta_d),
-            d.hijiki_width,
-            keta_d,
+            pa,
+            pb,
+            w_kashira,
+            h_kashira,
             Z,
-            {},
-            "keta",
-            st_keta_x
+            make_hijiki_tip_cuts(pa, pb, X, z_kashira_bot, h_kashira, 0.45 * D),
+            "nuki",
+            6
         ));
     }
-
-    std::vector<size_t> ky_idx;
-    for (double xl : x_lines) {
-        ky_idx.push_back(_members.size());
+    for (double wx : wall_xs) {
+        const Point pa(wx, -kibana_proj, z_kashira_bot + 0.5 * h_kashira);
+        const Point pb(wx, total_y + kibana_proj, z_kashira_bot + 0.5 * h_kashira);
+        kash_y_idx.push_back(_members.size());
         _members.push_back(make_straight_member(
-            Point(xl, gy0, z_k0 + 0.5 * keta_d),
-            Point(xl, gy1, z_k0 + 0.5 * keta_d),
-            d.hijiki_width,
-            keta_d,
+            pa,
+            pb,
+            w_kashira,
+            h_kashira,
             Z,
-            {},
-            "keta",
-            st_keta_y
+            make_hijiki_tip_cuts(pa, pb, Y, z_kashira_bot, h_kashira, 0.45 * D),
+            "nuki",
+            7
         ));
     }
-
-    for (size_t i = 0; i < kx_idx.size(); ++i) {
-        for (size_t j = 0; j < ky_idx.size(); ++j) {
+    for (size_t i = 0; i < kash_x_idx.size(); ++i) {
+        for (size_t j = 0; j < kash_y_idx.size(); ++j) {
             add_xy_cross_lap(
-                _members[kx_idx[i]],
-                y_lines[i],
-                d.hijiki_width,
-                z_k0,
-                z_k1,
-                _members[ky_idx[j]],
-                x_lines[j],
-                d.hijiki_width,
-                z_k0,
-                z_k1,
-                z_klap,
+                _members[kash_x_idx[i]],
+                wall_ys[i],
+                w_kashira,
+                z_kashira_bot,
+                z_col_top,
+                _members[kash_y_idx[j]],
+                wall_xs[j],
+                w_kashira,
+                z_kashira_bot,
+                z_col_top,
+                0.5 * (z_kashira_bot + z_col_top),
                 true
             );
         }
     }
 
-    if (std::abs(offset_x) > 1e-6)
-        shift_x(offset_x);
+    std::vector<size_t> daiwa_x_idx;
+    std::vector<size_t> daiwa_y_idx;
+    for (double wy : wall_ys) {
+        const Point pa(-daiwa_proj, wy, z_col_top + 0.5 * h_daiwa);
+        const Point pb(total_x + daiwa_proj, wy, z_col_top + 0.5 * h_daiwa);
+        daiwa_x_idx.push_back(_members.size());
+        _members.push_back(make_straight_member(
+            pa,
+            pb,
+            w_daiwa,
+            h_daiwa,
+            Z,
+            make_hijiki_tip_cuts(pa, pb, X, z_col_top, h_daiwa, 0.35 * D),
+            "daiwa",
+            8
+        ));
+    }
+    for (double wx : wall_xs) {
+        const Point pa(wx, -daiwa_proj, z_col_top + 0.5 * h_daiwa);
+        const Point pb(wx, total_y + daiwa_proj, z_col_top + 0.5 * h_daiwa);
+        daiwa_y_idx.push_back(_members.size());
+        _members.push_back(make_straight_member(
+            pa,
+            pb,
+            w_daiwa,
+            h_daiwa,
+            Z,
+            make_hijiki_tip_cuts(pa, pb, Y, z_col_top, h_daiwa, 0.35 * D),
+            "daiwa",
+            9
+        ));
+    }
+    for (size_t i = 0; i < daiwa_x_idx.size(); ++i) {
+        for (size_t j = 0; j < daiwa_y_idx.size(); ++j) {
+            add_xy_cross_lap(
+                _members[daiwa_x_idx[i]],
+                wall_ys[i],
+                w_daiwa,
+                z_col_top,
+                z_daiwa_top,
+                _members[daiwa_y_idx[j]],
+                wall_xs[j],
+                w_daiwa,
+                z_col_top,
+                z_daiwa_top,
+                0.5 * (z_col_top + z_daiwa_top),
+                true
+            );
+        }
+    }
+
+    // 4. Outward-stepping *Tokyō / Kumimono* capitals along the *Daiwa* (`Wayō` column sets + `Zenshūyō` *tsume-gumi* sets).
+    const int sub_x = nx * (1 + inter);
+    const int sub_y = ny * (1 + inter);
+    std::vector<double> xs(static_cast<size_t>(sub_x + 1), 0.0);
+    std::vector<double> ys(static_cast<size_t>(sub_y + 1), 0.0);
+    for (int i = 0; i <= sub_x; ++i)
+        xs[static_cast<size_t>(i)] = total_x * static_cast<double>(i) / static_cast<double>(sub_x);
+    for (int j = 0; j <= sub_y; ++j)
+        ys[static_cast<size_t>(j)] = total_y * static_cast<double>(j) / static_cast<double>(sub_y);
+
+    const double min_pitch = std::min(total_x / sub_x, total_y / sub_y);
+    const double m_span = std::max(makito_top + 30.0, std::min(0.88 * s, 0.44 * min_pitch - tail));
+
+    std::vector<Arm1D> prev_x_arms;
+    std::vector<Arm1D> prev_y_arms;
+
+    for (int r = 0; r < n_steps; ++r) {
+        const int st_masu = 10 + 3 * r;
+        const int st_x = 11 + 3 * r;
+        const int st_y = 12 + 3 * r;
+        const double z_m0 = z_daiwa_top + r * (h_masu + h_hijiki);
+        const double z_m1 = z_m0 + h_masu;
+        const double z_a0 = z_m1;
+        const double z_a1 = z_a0 + h_hijiki;
+        const double z_ac = 0.5 * (z_a0 + z_a1);
+
+        std::vector<Arm1D> curr_x_arms;
+        std::vector<Arm1D> curr_y_arms;
+
+        auto emit_x_arm = [&](double y_line, double xa, double xb) {
+            const Point pa(xa, y_line, z_ac);
+            const Point pb(xb, y_line, z_ac);
+            const size_t idx = _members.size();
+            _members.push_back(make_straight_member(
+                pa,
+                pb,
+                w_hijiki,
+                h_hijiki,
+                Z,
+                make_hijiki_tip_cuts(pa, pb, X, z_a0, h_hijiki, chamfer),
+                "hijiki",
+                st_x
+            ));
+            curr_x_arms.push_back(Arm1D{y_line, xa, xb, idx});
+        };
+
+        auto emit_y_arm = [&](double x_line, double ya, double yb) {
+            const Point pa(x_line, ya, z_ac);
+            const Point pb(x_line, yb, z_ac);
+            const size_t idx = _members.size();
+            _members.push_back(make_straight_member(
+                pa,
+                pb,
+                w_hijiki,
+                h_hijiki,
+                Z,
+                make_hijiki_tip_cuts(pa, pb, Y, z_a0, h_hijiki, chamfer),
+                "hijiki",
+                st_y
+            ));
+            curr_y_arms.push_back(Arm1D{x_line, ya, yb, idx});
+        };
+
+        // Outward *ude-gi* cantilever arms from all West/East (`ys`) and South/North (`xs`) stations.
+        const double in_reach = (r == 0) ? (m_span + tail) : tail;
+        for (double y_st : ys) {
+            emit_x_arm(y_st, -(r + 1) * s - tail, in_reach);
+            emit_x_arm(y_st, total_x - in_reach, total_x + (r + 1) * s + tail);
+        }
+        for (double x_st : xs) {
+            emit_y_arm(x_st, -(r + 1) * s - tail, in_reach);
+            emit_y_arm(x_st, total_y - in_reach, total_y + (r + 1) * s + tail);
+        }
+
+        // Wall-parallel *mitsudo* / *yoko-hijiki* arms along the wall plane (`0`) and current outer bearing ring (`r * s`).
+        for (int i = 1; i < sub_x; ++i) {
+            emit_x_arm(0.0, xs[static_cast<size_t>(i)] - m_span - tail, xs[static_cast<size_t>(i)] + m_span + tail);
+            emit_x_arm(total_y, xs[static_cast<size_t>(i)] - m_span - tail, xs[static_cast<size_t>(i)] + m_span + tail);
+        }
+        for (int j = 1; j < sub_y; ++j) {
+            emit_y_arm(0.0, ys[static_cast<size_t>(j)] - m_span - tail, ys[static_cast<size_t>(j)] + m_span + tail);
+            emit_y_arm(total_x, ys[static_cast<size_t>(j)] - m_span - tail, ys[static_cast<size_t>(j)] + m_span + tail);
+        }
+        if (r >= 1) {
+            const std::array<double, 2> out_ys = {-r * s, total_y + r * s};
+            for (double oy : out_ys) {
+                emit_x_arm(oy, -(r + 1) * s - tail, m_span + tail);
+                for (int i = 1; i < sub_x; ++i) {
+                    emit_x_arm(oy, xs[static_cast<size_t>(i)] - m_span - tail, xs[static_cast<size_t>(i)] + m_span + tail);
+                }
+                emit_x_arm(oy, total_x - m_span - tail, total_x + (r + 1) * s + tail);
+            }
+            const std::array<double, 2> out_xs = {-r * s, total_x + r * s};
+            for (double ox : out_xs) {
+                emit_y_arm(ox, -(r + 1) * s - tail, m_span + tail);
+                for (int j = 1; j < sub_y; ++j) {
+                    emit_y_arm(ox, ys[static_cast<size_t>(j)] - m_span - tail, ys[static_cast<size_t>(j)] + m_span + tail);
+                }
+                emit_y_arm(ox, total_y - m_span - tail, total_y + (r + 1) * s + tail);
+            }
+        }
+
+        // Cross-lap every intersecting X/Y *hijiki* arm (`sashi-hijiki`).
+        for (const Arm1D& xa : curr_x_arms) {
+            for (const Arm1D& ya : curr_y_arms) {
+                if (ya.fixed > xa.a0 - 0.5 * w_hijiki && ya.fixed < xa.a1 + 0.5 * w_hijiki &&
+                    xa.fixed > ya.a0 - 0.5 * w_hijiki && xa.fixed < ya.a1 + 0.5 * w_hijiki) {
+                    add_xy_cross_lap(
+                        _members[xa.member_idx],
+                        xa.fixed,
+                        w_hijiki,
+                        z_a0,
+                        z_a1,
+                        _members[ya.member_idx],
+                        ya.fixed,
+                        w_hijiki,
+                        z_a0,
+                        z_a1,
+                        z_ac,
+                        true
+                    );
+                }
+            }
+        }
+
+        // Bearing blocks: *Daito* on the *Daiwa* (`r == 0`) or *Makito* at every shared bearing node (`r >= 1`).
+        if (r == 0) {
+            for (int i = 0; i <= sub_x; ++i) {
+                _blocks.push_back(make_masu_block(xs[static_cast<size_t>(i)], 0.0, z_m0, z_m1, daito_bot, daito_top, st_masu));
+                _blocks.push_back(make_masu_block(xs[static_cast<size_t>(i)], total_y, z_m0, z_m1, daito_bot, daito_top, st_masu));
+            }
+            for (int j = 1; j < sub_y; ++j) {
+                _blocks.push_back(make_masu_block(0.0, ys[static_cast<size_t>(j)], z_m0, z_m1, daito_bot, daito_top, st_masu));
+                _blocks.push_back(make_masu_block(total_x, ys[static_cast<size_t>(j)], z_m0, z_m1, daito_bot, daito_top, st_masu));
+            }
+        } else {
+            std::vector<double> cx_list;
+            std::vector<double> cy_list;
+            for (int i = 0; i <= sub_x; ++i) {
+                const double x_st = xs[static_cast<size_t>(i)];
+                push_unique_coord(cx_list, x_st, 20.0);
+                if (i > 0 && i < sub_x) {
+                    push_unique_coord(cx_list, x_st - m_span, 20.0);
+                    push_unique_coord(cx_list, x_st + m_span, 20.0);
+                }
+            }
+            for (int j = 0; j <= sub_y; ++j) {
+                const double y_st = ys[static_cast<size_t>(j)];
+                push_unique_coord(cy_list, y_st, 20.0);
+                if (j > 0 && j < sub_y) {
+                    push_unique_coord(cy_list, y_st - m_span, 20.0);
+                    push_unique_coord(cy_list, y_st + m_span, 20.0);
+                }
+            }
+            for (int k = 1; k <= r; ++k) {
+                push_unique_coord(cx_list, -k * s, 20.0);
+                push_unique_coord(cx_list, total_x + k * s, 20.0);
+                push_unique_coord(cy_list, -k * s, 20.0);
+                push_unique_coord(cy_list, total_y + k * s, 20.0);
+            }
+            for (double bx : cx_list) {
+                for (double by : cy_list) {
+                    if (covered_by_arms(bx, by, prev_x_arms, prev_y_arms, 0.45 * makito_bot) &&
+                        covered_by_arms(bx, by, curr_x_arms, curr_y_arms, 0.45 * makito_top)) {
+                        _blocks.push_back(make_masu_block(bx, by, z_m0, z_m1, makito_bot, makito_top, st_masu));
+                    }
+                }
+            }
+        }
+
+        prev_x_arms = curr_x_arms;
+        prev_y_arms = curr_y_arms;
+    }
+
+    // 5. Top *makito* cushions (including three-block *mitsudo* clusters along outer *yoko-hijiki*!) + double-ring *gawa-geta* & *marugeta* eaves girders.
+    const double reach = n_steps * s;
+    const int st_top_masu = 10 + 3 * n_steps;
+    const int st_keta_x = 11 + 3 * n_steps;
+    const int st_keta_y = 12 + 3 * n_steps;
+    const double z_tm0 = z_daiwa_top + n_steps * (h_masu + h_hijiki);
+    const double z_tm1 = z_tm0 + h_masu;
+    const double keta_d = 0.68 * D;
+    const double z_k0 = z_tm1;
+    const double z_k1 = z_k0 + keta_d;
+    const double z_kc = 0.5 * (z_k0 + z_k1);
+
+    const std::array<double, 4> y_rings = {-reach, 0.0, total_y, total_y + reach};
+    const std::array<double, 4> x_rings = {-reach, 0.0, total_x, total_x + reach};
+    const double gx0 = -reach - d.corner_tail;
+    const double gx1 = total_x + reach + d.corner_tail;
+    const double gy0 = -reach - d.corner_tail;
+    const double gy1 = total_y + reach + d.corner_tail;
+
+    std::vector<Arm1D> keta_x_arms;
+    std::vector<Arm1D> keta_y_arms;
+    for (double yl : y_rings) {
+        const Point pa(gx0, yl, z_kc);
+        const Point pb(gx1, yl, z_kc);
+        const size_t idx = _members.size();
+        _members.push_back(make_straight_member(
+            pa,
+            pb,
+            w_hijiki,
+            keta_d,
+            Z,
+            make_hijiki_tip_cuts(pa, pb, X, z_k0, keta_d, chamfer),
+            "keta",
+            st_keta_x
+        ));
+        keta_x_arms.push_back(Arm1D{yl, gx0, gx1, idx});
+    }
+    for (double xl : x_rings) {
+        const Point pa(xl, gy0, z_kc);
+        const Point pb(xl, gy1, z_kc);
+        const size_t idx = _members.size();
+        _members.push_back(make_straight_member(
+            pa,
+            pb,
+            w_hijiki,
+            keta_d,
+            Z,
+            make_hijiki_tip_cuts(pa, pb, Y, z_k0, keta_d, chamfer),
+            "keta",
+            st_keta_y
+        ));
+        keta_y_arms.push_back(Arm1D{xl, gy0, gy1, idx});
+    }
+    for (const Arm1D& xa : keta_x_arms) {
+        for (const Arm1D& ya : keta_y_arms) {
+            add_xy_cross_lap(
+                _members[xa.member_idx],
+                xa.fixed,
+                w_hijiki,
+                z_k0,
+                z_k1,
+                _members[ya.member_idx],
+                ya.fixed,
+                w_hijiki,
+                z_k0,
+                z_k1,
+                z_kc,
+                true
+            );
+        }
+    }
+
+    std::vector<double> top_cx;
+    std::vector<double> top_cy;
+    for (double v : x_rings)
+        push_unique_coord(top_cx, v, 25.0);
+    for (double v : y_rings)
+        push_unique_coord(top_cy, v, 25.0);
+    for (int i = 0; i <= sub_x; ++i) {
+        const double x_st = xs[static_cast<size_t>(i)];
+        push_unique_coord(top_cx, x_st, 25.0);
+        if (i > 0 && i < sub_x) {
+            push_unique_coord(top_cx, x_st - m_span, 25.0);
+            push_unique_coord(top_cx, x_st + m_span, 25.0);
+        }
+    }
+    for (int j = 0; j <= sub_y; ++j) {
+        const double y_st = ys[static_cast<size_t>(j)];
+        push_unique_coord(top_cy, y_st, 25.0);
+        if (j > 0 && j < sub_y) {
+            push_unique_coord(top_cy, y_st - m_span, 25.0);
+            push_unique_coord(top_cy, y_st + m_span, 25.0);
+        }
+    }
+    for (double bx : top_cx) {
+        for (double by : top_cy) {
+            if (covered_by_arms(bx, by, prev_x_arms, prev_y_arms, 0.45 * makito_bot) &&
+                covered_by_arms(bx, by, keta_x_arms, keta_y_arms, 0.45 * makito_top)) {
+                _blocks.push_back(make_masu_block(bx, by, z_tm0, z_tm1, makito_bot, makito_top, st_top_masu));
+            }
+        }
+    }
+
+    shift_x(-gx0 + offset_x);
     draw();
 }
 
@@ -2214,97 +3217,268 @@ FrameGuide::FrameGuide(const IgetaCrossedFrame& d, double offset_x)
 
     const int nx = std::max(1, d.bays_x);
     const int ny = std::max(1, d.bays_y);
-    const int sub = std::max(1, d.subdivisions);
-    const int n_layers = std::max(2, d.layers);
-    const double max_lap = n_layers == 2 ? 1.0 : 0.42;
-    const double lambda = std::clamp(d.lap_ratio, 0.0, max_lap);
-
+    const int n_levels = std::clamp(d.levels, 1, 4);
+    const double lambda = std::clamp(d.lap_ratio, 0.20, 1.0);
     const double total_x = nx * d.bay_x;
     const double total_y = ny * d.bay_y;
-
-    // 1. Grid or perimeter *hashira* columns and base shoes up to `d.height`.
-    for (int ix = 0; ix <= nx; ++ix) {
-        for (int iy = 0; iy <= ny; ++iy) {
-            if (d.perimeter_columns_only && ix > 0 && ix < nx && iy > 0 && iy < ny)
-                continue;
-            const double cx = ix * d.bay_x;
-            const double cy = iy * d.bay_y;
-            const SupportSpec shoe = make_shoe(cx, cy, 0.0, d.column_size);
-            _supports.push_back(shoe);
-            _members.push_back(make_straight_member(
-                Point(cx, cy, shoe.height),
-                Point(cx, cy, d.height),
-                d.column_size,
-                d.column_size,
-                X,
-                {},
-                "column",
-                0
-            ));
-        }
-    }
-
-    // 2. Orthogonal *igeta* beam layers (`X`, `Y`, `X`, ...) with four-sided cantilevers.
-    const int gx_count = nx * sub;
-    const int gy_count = ny * sub;
-    std::vector<double> xs(static_cast<size_t>(gx_count + 1), 0.0);
-    std::vector<double> ys(static_cast<size_t>(gy_count + 1), 0.0);
-    for (int i = 0; i <= gx_count; ++i)
-        xs[static_cast<size_t>(i)] = total_x * static_cast<double>(i) / static_cast<double>(gx_count);
-    for (int j = 0; j <= gy_count; ++j)
-        ys[static_cast<size_t>(j)] = total_y * static_cast<double>(j) / static_cast<double>(gy_count);
+    const double z_soseki_top = 140.0;
 
     const double bx0 = -d.cantilever;
     const double bx1 = total_x + d.cantilever;
     const double by0 = -d.cantilever;
     const double by1 = total_y + d.cantilever;
 
-    std::vector<std::vector<size_t>> layer_members(static_cast<size_t>(n_layers));
-    for (int lv = 0; lv < n_layers; ++lv) {
-        const double z0 = d.height + lv * (1.0 - lambda) * d.beam_depth;
-        const double zc = z0 + 0.5 * d.beam_depth;
-        const bool along_x = (lv % 2) == 0;
-        const int stage = 1 + lv;
+    if (d.paired_beams) {
+        // Mode B: Twin-cheek *hasami-bari* (`挟み梁`) multi-level `井` spatial lattice around continuous *hashira* columns.
+        const double col_w = d.column_size;
+        const double bw = d.beam_width;
+        const double bd = d.beam_depth;
+        const double off = 0.5 * col_w + 0.5 * bw;
+        const double bolster_w = 0.34 * col_w;
+        const double bolster_h = 0.62 * col_w;
+        const double bolster_half = 0.5 * col_w + bw + 75.0;
 
-        if (along_x) {
-            for (double y : ys) {
-                layer_members[static_cast<size_t>(lv)].push_back(_members.size());
+        const double z_top_level_bot = d.height;
+        const double level_step =
+            n_levels > 1 ? std::max(bd + bolster_h + 450.0, (d.height - z_soseki_top - 950.0) / n_levels) : 0.0;
+        const double z_first_bot = z_top_level_bot - (n_levels - 1) * level_step;
+        const double z_col_top = z_top_level_bot + (2.0 - lambda) * bd + 180.0;
+
+        std::vector<PostRef> cols;
+        for (int ix = 0; ix <= nx; ++ix) {
+            for (int iy = 0; iy <= ny; ++iy) {
+                if (d.perimeter_columns_only && ix > 0 && ix < nx && iy > 0 && iy < ny)
+                    continue;
+                const double cx = ix * d.bay_x;
+                const double cy = iy * d.bay_y;
+                _blocks.push_back(make_soseki_plinth(cx, cy, z_soseki_top, col_w, 0));
+                const size_t idx_c = _members.size();
                 _members.push_back(make_straight_member(
-                    Point(bx0, y, zc),
-                    Point(bx1, y, zc),
-                    d.beam_width,
-                    d.beam_depth,
-                    Z,
-                    {},
-                    "igeta_beam",
-                    stage
+                    Point(cx, cy, z_soseki_top), Point(cx, cy, z_col_top), col_w, col_w, X, {}, "hashira", 1
                 ));
-            }
-        } else {
-            for (double x : xs) {
-                layer_members[static_cast<size_t>(lv)].push_back(_members.size());
-                _members.push_back(make_straight_member(
-                    Point(x, by0, zc),
-                    Point(x, by1, zc),
-                    d.beam_width,
-                    d.beam_depth,
-                    Z,
-                    {},
-                    "igeta_beam",
-                    stage
-                ));
+                cols.push_back(PostRef{idx_c, cx, cy, col_w, col_w, z_soseki_top, z_col_top});
             }
         }
-    }
 
-    // 3. Complementary *ai-kaki* / *watari-ago* cross-lap housings between consecutive orthogonal tiers.
-    if (lambda > 1e-4) {
-        for (int lv = 0; lv + 1 < n_layers; ++lv) {
-            const double z_low0 = d.height + lv * (1.0 - lambda) * d.beam_depth;
+        // Lower *ashigatame-nuki* foot tie-rails (`stages = 2, 3`).
+        const double nw = 0.28 * col_w;
+        const double nh = 0.65 * col_w;
+        const double n_tail = 0.85 * col_w;
+        const double z_ashi_x = z_soseki_top + 300.0;
+        const double z_ashi_y = z_ashi_x + nh + 22.0;
+        for (int iy = 0; iy <= ny; ++iy)
+            append_x_nuki(_members, cols, -n_tail, total_x + n_tail, iy * d.bay_y, nw, nh, z_ashi_x, 2);
+        for (int ix = 0; ix <= nx; ++ix)
+            append_y_nuki(_members, cols, ix * d.bay_x, -n_tail, total_y + n_tail, nw, nh, z_ashi_y, 3);
+
+        for (int lv = 0; lv < n_levels; ++lv) {
+            const int st_bol = 4 + 3 * lv;
+            const int st_x = 5 + 3 * lv;
+            const int st_y = 6 + 3 * lv;
+            const double zx0 = z_first_bot + lv * level_step;
+            const double zx1 = zx0 + bd;
+            const double zy0 = zx0 + (1.0 - lambda) * bd;
+            const double zy1 = zy0 + bd;
+            const double z_lap = zx0 + (1.0 - 0.5 * lambda) * bd;
+
+            // Short *ukegi* bolster keys piercing each column along Y directly beneath the twin X-beams (`stage = st_bol`).
+            for (const PostRef& pr : cols) {
+                const double z_b0 = zx0 - bolster_h;
+                _members[pr.member_idx].subtractions.push_back(make_axis_box_cutter(
+                    pr.cx - 0.5 * bolster_w,
+                    pr.cx + 0.5 * bolster_w,
+                    pr.cy - 0.5 * col_w - 20.0,
+                    pr.cy + 0.5 * col_w + 20.0,
+                    z_b0,
+                    zx0
+                ));
+                const Point pa(pr.cx, pr.cy - bolster_half, z_b0 + 0.5 * bolster_h);
+                const Point pb(pr.cx, pr.cy + bolster_half, z_b0 + 0.5 * bolster_h);
+                MemberSpec bol = make_straight_member(
+                    pa,
+                    pb,
+                    bolster_w,
+                    bolster_h,
+                    Z,
+                    make_hijiki_tip_cuts(pa, pb, Y, z_b0, bolster_h, 0.32 * col_w),
+                    "hijiki",
+                    st_bol
+                );
+                bol.ways = {Y, -Y};
+                _members.push_back(bol);
+            }
+
+            std::vector<double> y_lines;
+            std::vector<size_t> x_idx;
+            for (int iy = 0; iy <= ny; ++iy) {
+                const double yc = iy * d.bay_y;
+                for (int sgn = -1; sgn <= 1; sgn += 2) {
+                    const double yl = yc + sgn * off;
+                    y_lines.push_back(yl);
+                    x_idx.push_back(_members.size());
+                    _members.push_back(make_straight_member(
+                        Point(bx0, yl, 0.5 * (zx0 + zx1)),
+                        Point(bx1, yl, 0.5 * (zx0 + zx1)),
+                        bw,
+                        bd,
+                        Z,
+                        {},
+                        "igeta_beam",
+                        st_x
+                    ));
+                }
+            }
+
+            std::vector<double> x_lines;
+            std::vector<size_t> y_idx;
+            for (int ix = 0; ix <= nx; ++ix) {
+                const double xc = ix * d.bay_x;
+                for (int sgn = -1; sgn <= 1; sgn += 2) {
+                    const double xl = xc + sgn * off;
+                    x_lines.push_back(xl);
+                    y_idx.push_back(_members.size());
+                    _members.push_back(make_straight_member(
+                        Point(xl, by0, 0.5 * (zy0 + zy1)),
+                        Point(xl, by1, 0.5 * (zy0 + zy1)),
+                        bw,
+                        bd,
+                        Z,
+                        {},
+                        "igeta_beam",
+                        st_y
+                    ));
+                }
+            }
+
+            for (size_t i = 0; i < x_idx.size(); ++i) {
+                for (size_t j = 0; j < y_idx.size(); ++j) {
+                    add_xy_cross_lap(
+                        _members[x_idx[i]],
+                        y_lines[i],
+                        bw,
+                        zx0,
+                        zx1,
+                        _members[y_idx[j]],
+                        x_lines[j],
+                        bw,
+                        zy0,
+                        zy1,
+                        z_lap,
+                        true
+                    );
+                }
+            }
+        }
+    } else {
+        // Mode A: Castle-jointed (*igeta-shikuchi* 井桁仕口) coffered `#` grillage on *soseki* stone plinths.
+        const int sub = std::max(1, d.subdivisions);
+        const bool castle_crown = (n_levels == 1) && (d.column_size >= d.beam_width + 50.0);
+        const double z_zy1 = d.height + (2.0 - lambda) * d.beam_depth;
+        const double z_col_top = castle_crown ? z_zy1 : d.height;
+
+        std::vector<PostRef> cols;
+        for (int ix = 0; ix <= nx; ++ix) {
+            for (int iy = 0; iy <= ny; ++iy) {
+                if (d.perimeter_columns_only && ix > 0 && ix < nx && iy > 0 && iy < ny)
+                    continue;
+                const double cx = ix * d.bay_x;
+                const double cy = iy * d.bay_y;
+                _blocks.push_back(make_soseki_plinth(cx, cy, z_soseki_top, d.column_size, 0));
+
+                MemberSpec col = make_straight_member(
+                    Point(cx, cy, z_soseki_top),
+                    Point(cx, cy, z_col_top),
+                    d.column_size,
+                    d.column_size,
+                    X,
+                    {},
+                    "hashira",
+                    1
+                );
+                if (castle_crown) {
+                    // Four-pronged cruciform *igeta-shikuchi* castle joint (Bauer & Pauli pp. 716-717).
+                    col.subtractions.push_back(make_axis_box_cutter(
+                        cx - 0.5 * d.column_size - 20.0,
+                        cx + 0.5 * d.column_size + 20.0,
+                        cy - 0.5 * d.beam_width,
+                        cy + 0.5 * d.beam_width,
+                        d.height,
+                        z_col_top + 20.0
+                    ));
+                    col.subtractions.push_back(make_axis_box_cutter(
+                        cx - 0.5 * d.beam_width,
+                        cx + 0.5 * d.beam_width,
+                        cy - 0.5 * d.column_size - 20.0,
+                        cy + 0.5 * d.column_size + 20.0,
+                        d.height + (1.0 - lambda) * d.beam_depth,
+                        z_col_top + 20.0
+                    ));
+                }
+                const size_t idx_c = _members.size();
+                _members.push_back(col);
+                cols.push_back(PostRef{idx_c, cx, cy, d.column_size, d.column_size, z_soseki_top, d.height});
+            }
+        }
+
+        // Penetrating *ashigatame-nuki* foot ties (`stages = 2, 3`).
+        const double nw = 0.26 * d.column_size;
+        const double nh = 0.64 * d.column_size;
+        const double n_tail = 0.80 * d.column_size;
+        const double z_ashi_x = z_soseki_top + 340.0;
+        const double z_ashi_y = z_ashi_x + nh + 24.0;
+        if (d.perimeter_columns_only) {
+            append_x_nuki(_members, cols, -n_tail, total_x + n_tail, 0.0, nw, nh, z_ashi_x, 2);
+            append_x_nuki(_members, cols, -n_tail, total_x + n_tail, total_y, nw, nh, z_ashi_x, 2);
+            append_y_nuki(_members, cols, 0.0, -n_tail, total_y + n_tail, nw, nh, z_ashi_y, 3);
+            append_y_nuki(_members, cols, total_x, -n_tail, total_y + n_tail, nw, nh, z_ashi_y, 3);
+        } else {
+            for (int iy = 0; iy <= ny; ++iy)
+                append_x_nuki(_members, cols, -n_tail, total_x + n_tail, iy * d.bay_y, nw, nh, z_ashi_x, 2);
+            for (int ix = 0; ix <= nx; ++ix)
+                append_y_nuki(_members, cols, ix * d.bay_x, -n_tail, total_y + n_tail, nw, nh, z_ashi_y, 3);
+        }
+
+        const int gx_count = nx * sub;
+        const int gy_count = ny * sub;
+        std::vector<double> xs(static_cast<size_t>(gx_count + 1), 0.0);
+        std::vector<double> ys(static_cast<size_t>(gy_count + 1), 0.0);
+        for (int i = 0; i <= gx_count; ++i)
+            xs[static_cast<size_t>(i)] = total_x * static_cast<double>(i) / static_cast<double>(gx_count);
+        for (int j = 0; j <= gy_count; ++j)
+            ys[static_cast<size_t>(j)] = total_y * static_cast<double>(j) / static_cast<double>(gy_count);
+
+        const int total_layers = 2 * n_levels;
+        const double eff_lambda = total_layers > 2 ? std::min(lambda, 0.42) : lambda;
+        std::vector<std::vector<size_t>> layer_members(static_cast<size_t>(total_layers));
+        for (int lv = 0; lv < total_layers; ++lv) {
+            const double z0 = d.height + lv * (1.0 - eff_lambda) * d.beam_depth;
+            const double zc = z0 + 0.5 * d.beam_depth;
+            const bool along_x = (lv % 2) == 0;
+            const int stage = 4 + lv;
+
+            if (along_x) {
+                for (double y : ys) {
+                    layer_members[static_cast<size_t>(lv)].push_back(_members.size());
+                    _members.push_back(make_straight_member(
+                        Point(bx0, y, zc), Point(bx1, y, zc), d.beam_width, d.beam_depth, Z, {}, "igeta_beam", stage
+                    ));
+                }
+            } else {
+                for (double x : xs) {
+                    layer_members[static_cast<size_t>(lv)].push_back(_members.size());
+                    _members.push_back(make_straight_member(
+                        Point(x, by0, zc), Point(x, by1, zc), d.beam_width, d.beam_depth, Z, {}, "igeta_beam", stage
+                    ));
+                }
+            }
+        }
+
+        for (int lv = 0; lv + 1 < total_layers; ++lv) {
+            const double z_low0 = d.height + lv * (1.0 - eff_lambda) * d.beam_depth;
             const double z_low1 = z_low0 + d.beam_depth;
-            const double z_up0 = d.height + (lv + 1) * (1.0 - lambda) * d.beam_depth;
+            const double z_up0 = d.height + (lv + 1) * (1.0 - eff_lambda) * d.beam_depth;
             const double z_up1 = z_up0 + d.beam_depth;
-            const double z_lap = z_low0 + (1.0 - 0.5 * lambda) * d.beam_depth;
+            const double z_lap = z_low0 + (1.0 - 0.5 * eff_lambda) * d.beam_depth;
             const bool lower_is_x = (lv % 2) == 0;
 
             if (lower_is_x) {
@@ -2349,8 +3523,7 @@ FrameGuide::FrameGuide(const IgetaCrossedFrame& d, double offset_x)
         }
     }
 
-    if (std::abs(offset_x) > 1e-6)
-        shift_x(offset_x);
+    shift_x(-bx0 + offset_x);
     draw();
 }
 

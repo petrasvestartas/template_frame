@@ -25,14 +25,15 @@ struct SupportSpec {
     double height = 110.0; // Total shoe height from foundation to timber foot.
 };
 
-/// Straight or variable-section timber bar of a frame (leg, rafter, chord, post, purlin).
+/// Straight or variable-section timber bar of a frame (leg, rafter, chord, post, purlin, nuki).
 struct MemberSpec {
     Line axis; // Reference axis from start section centroid to end section centroid.
     std::vector<Polyline> sections; // Cross-section loops along axis (1 for prismatic, >=2 for variable).
     Vector up = Vector(0.0, 0.0, 1.0); // Section up vector when prismatic.
     std::vector<Plane> cuts; // End miter and cheek trim planes.
-    std::vector<Mesh> subtractions; // Complementary half-lap cutters at articulated hinges.
-    std::string family = "beam"; // Element name and group family: column, rafter, chord, post, purlin.
+    std::vector<Mesh> subtractions; // Complementary mortise and cross-lap cutters.
+    std::vector<Vector> ways; // Optional preferred assembly insertion axes (e.g. horizontal nuki threading).
+    std::string family = "beam"; // Element name and group family.
     int stage = 0; // Assembly erection stage from bottom up.
 };
 
@@ -261,78 +262,79 @@ struct CrosswiseStackedBoxes {
 // Japanese Timber Frame Designs (Wagoya, Hanegi, Kumimono, Igeta)
 // ═══════════════════════════════════════════════════════════════════════════
 
-/// Stepped Japanese post-and-beam roof frame (`wagoya`) over *hashira* columns with *keta* girders and sloped *taruki* rafters.
+/// Traditional Japanese *kyōro-gumi wagoya* (`京呂組和小屋`) roof frame on stone *soseki* plinths with penetrating *nuki* ties and optional *engawa* veranda.
 struct WagoyaRoofFrame {
-    double span = 8400.0; // Main hall (*moya*) transverse clear span along X.
-    double engawa_aisle = 0.0; // Optional right-side *engawa* veranda aisle width along +X.
-    double eaves_height = 3400.0; // Rafter soffit datum above main column lines.
-    double roof_pitch = 0.48; // Rise-over-run slope (`tan(theta)`) of the gable roof.
-    int tiers = 2; // Stepped *koyazuka* / *hari* purlin tiers from eaves to ridge (`>= 1`).
+    double span = 7280.0; // Main hall (*moya*) transverse span along X (4 *ken*).
+    double engawa_aisle = 0.0; // Optional right-side *engawa* / *hisashi* veranda width along +X (e.g. 1820 mm = 1 *ken*).
+    double eaves_height = 3300.0; // Main *nokigeta* top / rafter soffit datum above ground.
+    double roof_pitch = 0.45; // Roof rise-over-run (`4.5 sun` pitch).
+    int purlin_bays = 3; // Slope subdivisions per half-span (`purlin_bays - 1` rows of *moya* purlins per side + *munagi* ridge).
     int bents = 4; // Number of transverse bents along Y.
-    double bay_spacing = 3600.0; // Longitudinal spacing between bents (~2 *ken*).
-    double eaves_left = 1400.0; // Left *taruki* eave overhang past `x = 0`.
-    double eaves_right = 1600.0; // Right *taruki* eave overhang past outermost right column.
-    double gable_overhang = 900.0; // Longitudinal purlin and roof projection past end bents.
-    double column_size = 220.0; // Square *hashira* column width.
-    double beam_width = 200.0; // Width of *hari* tie beams and *keta* girders.
-    double beam_depth = 260.0; // Depth of main *hari* tie beams and *nokigeta* eave girders.
-    double purlin_size = 180.0; // Square width/depth of *moya* purlins and *munagi* ridgepole.
-    double rafter_width = 90.0; // Width of *taruki* common rafters.
-    double rafter_depth = 130.0; // Depth of *taruki* common rafters.
-    double rafter_spacing = 600.0; // Center-to-center spacing of *taruki* rafters along Y.
+    double bay_spacing = 3640.0; // Longitudinal spacing between bents (2 *ken*).
+    double eaves_left = 1350.0; // Left *taruki* eave projection past `x = 0`.
+    double eaves_right = 1500.0; // Right *taruki* eave projection past outermost right column row.
+    double gable_overhang = 910.0; // Longitudinal purlin and roof projection past end bents (0.5 *ken*).
+    double column_size = 210.0; // Square *hashira* post width.
+    double hari_depth = 300.0; // Midspan depth of cambered *kyōro-bari* main tie beams.
+    double keta_depth = 230.0; // Depth of longitudinal *nokigeta* eave girders.
+    double purlin_size = 165.0; // Width/depth of *moya* purlins, *munagi* ridgepole, and *koyazuka* struts.
+    double rafter_width = 80.0; // Width of *taruki* common rafters.
+    double rafter_depth = 115.0; // Depth of *taruki* common rafters.
+    double rafter_spacing = 455.0; // Spacing of *taruki* rafters along Y (0.25 *ken*).
 };
 
-/// Cantilevered Japanese *hanegi* lever-beam eaves canopy bearing on longitudinal *keta* fulcrum girders over interior *hashira* columns.
+/// Traditional Japanese *noyane* (`野屋根`) double-roof *hanegi* (`桔木`) lever-beam eaves with two-tier *ji-daruki* and *hien-daruki* rafters.
 struct HanegiLeverFrame {
-    double spine_span = 3600.0; // Transverse spacing between the two interior *hashira* column rows.
-    double cantilever_left = 3200.0; // Left outward *hanegi* lever overhang (`>= 0`).
-    double cantilever_right = 3200.0; // Right outward *hanegi* lever overhang (`>= 0`).
-    double height = 3400.0; // Inner spine fulcrum soffit height.
-    double lever_pitch = 0.0; // Upward outward slope (`rise / run`); `> 0` adds upper *hanegi-osae* counterweight girder.
+    double moya_span = 3640.0; // Inner core (*moya*) column span along X (2 *ken*).
+    double aisle_span = 1820.0; // Side aisle (*hisashi*) span from *moya* column to outer *gawa-bashira* wall column (1 *ken*).
+    double eave_overhang = 2900.0; // Deep *futatsu-daruki* eave projection past outer wall columns.
+    bool double_sided = true; // True for symmetric two-sided hall; false for single-sided deep *engawa* shelter on +X.
+    double eaves_height = 3200.0; // Rafter soffit datum above outer *marugeta* wall girder.
+    double ji_pitch = 0.24; // Slope of lower exposed base rafters (*ji-daruki*).
+    double hien_pitch = 0.13; // Gentler upward-tilted slope of outer flying rafters (*hien-daruki*).
+    double hanegi_pitch = 0.27; // Steeper lever angle of concealed *hanegi* beams pivoting over *hanegi-makura*.
+    double noyane_pitch = 0.39; // Outer weather-roof slope (*no-daruki*) enclosing the *noyane* attic.
     int bents = 3; // Number of column bents along Y.
-    double bay_spacing = 4200.0; // Longitudinal spacing between column bents.
-    int levers_per_bay = 2; // Subdivisions per bay for closely spaced *hanegi* lever beams (`>= 1`).
-    double gable_overhang = 900.0; // Longitudinal *keta* and purlin projection past end bents.
+    double bay_spacing = 3640.0; // Longitudinal spacing between column bents (2 *ken*).
+    int levers_per_bay = 2; // *Hanegi* lever subdivisions per bay along Y (`>= 1`).
+    double gable_overhang = 910.0; // Longitudinal purlin projection past end bents.
     double column_size = 240.0; // Square *hashira* column width.
-    double keta_width = 220.0; // Width of longitudinal *keta* fulcrum and counterweight girders.
-    double keta_depth = 300.0; // Depth of longitudinal *keta* girders.
-    double lever_width = 160.0; // Width of *hanegi* lever beams.
-    double lever_root_depth = 320.0; // Depth of *hanegi* lever beams over the fulcrum spine.
-    double lever_tip_depth = 170.0; // Tapered depth of *hanegi* lever beams at outer eave tips.
-    double purlin_spacing = 1500.0; // Spacing of longitudinal roof battens/purlins on top of levers.
+    double lever_width = 150.0; // Width of tapered *hanegi* lever beams.
+    double lever_root_depth = 260.0; // Depth of *hanegi* lever beams over fulcrum and inner tail.
+    double lever_tip_depth = 130.0; // Tapered depth of *hanegi* lever beams above outer *kayaoi*.
+    double rafter_spacing = 455.0; // Spacing of *ji-daruki*, *hien-daruki*, and *no-daruki* rafters.
 };
 
-/// Stepped Japanese *kumimono* (*masugumi* / *tokyō*) corbel bracket pavilion stacking *daito*/*makito* blocks and half-lapped *hijiki* arms.
+/// Traditional *kiwari*-proportioned Japanese *kumimono* (`組物 / 斗組`) stepped bracket hall (*Wayō degumi/mitesaki* and *Zenshūyō tsume-gumi*).
 struct KumimonoBracketFrame {
-    double bay_x = 4800.0; // Column bay span along X.
-    double bay_y = 4800.0; // Column bay span along Y.
-    int bays_x = 1; // Number of bays along X (`>= 1`).
-    int bays_y = 1; // Number of bays along Y (`>= 1`).
-    int steps = 2; // Number of outward corbel bracket tiers (`1`: *hitotesaki*, `2`: *futatesaki*, `3`: *mitesaki*).
-    double column_height = 3000.0; // Clear *hashira* shaft height from base shoe to *daito* capital.
-    double column_size = 260.0; // Square *hashira* width (`D`).
-    double step_projection = 400.0; // Horizontal outward corbel step (`de`) per tier.
-    double masu_height = 170.0; // Vertical height of *daito* and *makito* bearing blocks.
-    double hijiki_width = 160.0; // Width of *hijiki* bracket arms and top *keta* ring beams.
-    double hijiki_depth = 210.0; // Depth of *hijiki* bracket arms.
-    double corner_tail = 420.0; // Cruciform corner overhang of top perimeter *keta* ring girders.
+    double bay_x = 4550.0; // Column bay span along X (2.5 *ken*).
+    double bay_y = 4550.0; // Column bay span along Y (2.5 *ken*).
+    int bays_x = 1; // Number of column bays along X (`>= 1`).
+    int bays_y = 1; // Number of column bays along Y (`>= 1`).
+    int steps = 2; // Outward *tesaki* corbel steps (`1`: *degumi*, `2`: *futatesaki*, `3`: *mitesaki*).
+    int intercolumnar_sets = 0; // Packed *tsume-gumi* bracket complexes per bay along the *daiwa* (`0`: *Wayō*, `>= 1`: *Zenshūyō*).
+    double column_height = 3100.0; // *Hashira* height from *soseki* plinth to top of *kashiranuki*.
+    double column_size = 280.0; // Square *hashira* pillar width (`D`, the *kiwari* master module).
+    double step_projection = 330.0; // Outward projection (*de*) per *tesaki* step (`~1.18 D`).
+    double corner_tail = 420.0; // Projecting cruciform tail of *daiwa* and *marugeta* eaves rings.
 };
 
-/// Orthogonal Japanese *igeta* (`#` well-crib) crossed-beam canopy with two-way *engawa* cantilevers and *ai-kaki* / *watari-ago* housings.
+/// Japanese *igeta-gumi* (`井桁組`) crossed-beam structure: either castle-jointed (*igeta-shikuchi*) coffered grillage or twin-cheek *hasami-bari* spatial lattice.
 struct IgetaCrossedFrame {
-    double bay_x = 3600.0; // Column grid spacing along X.
-    double bay_y = 3600.0; // Column grid spacing along Y.
+    double bay_x = 3640.0; // Column grid spacing along X (2 *ken*).
+    double bay_y = 3640.0; // Column grid spacing along Y (2 *ken*).
     int bays_x = 2; // Number of column bays along X (`>= 1`).
     int bays_y = 2; // Number of column bays along Y (`>= 1`).
-    int subdivisions = 2; // Crossed-beam grid subdivisions per column bay (`>= 1`).
-    int layers = 2; // Orthogonal stacked/interlocked beam tiers (`2`: `X-Y`, `3`: `X-Y-X`, `>= 2`).
-    double lap_ratio = 1.0; // Vertical housing share (`1.0` with `2` layers: flush *ai-kaki* half-lap; `0.32`: cogged *watari-ago*; `0.0`: stacked).
-    double cantilever = 1350.0; // Four-sided *engawa* beam overhang past perimeter columns.
-    double height = 3200.0; // Column top / lowest beam soffit elevation.
-    bool perimeter_columns_only = false; // When true, omits interior columns for an open hall under the *igeta* grid.
-    double column_size = 220.0; // Square *hashira* column width.
-    double beam_width = 180.0; // Width of *igeta* crossed beams.
-    double beam_depth = 280.0; // Depth of *igeta* crossed beams.
+    int subdivisions = 2; // Coffered beam subdivisions per bay when `paired_beams` is false (`>= 1`).
+    int levels = 1; // Vertical *igeta* beam levels clasping continuous columns (`1..3`).
+    bool paired_beams = false; // True for twin *hasami-bari* (`井`) cheek-clamping beams around every column; false for castle-jointed single beams.
+    double lap_ratio = 1.0; // Cross-lap housing share (`1.0`: flush *ai-kaki*; `0.35`: cogged *watari-ago*).
+    double cantilever = 1200.0; // Four-sided `#` *igeta* beam overhang past outer column lines.
+    double height = 3000.0; // Clear height to lowest *igeta* beam soffit (or total shaft height for multi-level lattices).
+    bool perimeter_columns_only = false; // When true, omits interior columns for an open hall.
+    double column_size = 250.0; // Square *hashira* column width.
+    double beam_width = 140.0; // Width of *igeta* beams.
+    double beam_depth = 260.0; // Depth of *igeta* beams.
 };
 
 // ═══════════════════════════════════════════════════════════════════════════

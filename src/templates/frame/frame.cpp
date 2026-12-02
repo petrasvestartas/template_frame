@@ -9,31 +9,33 @@ namespace wood_frame {
 namespace {
 
 int family_rank(const std::string& name) {
-    if (name == "support")
+    if (name == "support" || name == "soseki")
         return 0;
-    if (name == "column")
+    if (name == "column" || name == "hashira")
         return 1;
-    if (name == "masu")
+    if (name == "nuki" || name == "engawa_deck")
         return 2;
-    if (name == "slab_bottom")
+    if (name == "daiwa" || name == "masu")
         return 3;
-    if (name == "wall")
+    if (name == "slab_bottom")
         return 4;
-    if (name == "hijiki" || name == "keta" || name == "wagoya_beam" || name == "igeta_beam")
+    if (name == "wall")
         return 5;
-    if (name == "chord_bottom")
+    if (name == "hijiki" || name == "keta" || name == "wagoya_beam" || name == "igeta_beam")
         return 6;
-    if (name == "post" || name == "wagoya_post")
+    if (name == "chord_bottom")
         return 7;
-    if (name == "hanegi" || name == "wagoya_purlin")
+    if (name == "post" || name == "wagoya_post")
         return 8;
-    if (name == "rafter" || name == "chord_top")
+    if (name == "hanegi" || name == "wagoya_purlin")
         return 9;
-    if (name == "slab_top" || name == "slab")
+    if (name == "rafter" || name == "chord_top" || name == "kayaoi")
         return 10;
-    if (name == "purlin")
+    if (name == "slab_top" || name == "slab")
         return 11;
-    return 12;
+    if (name == "purlin")
+        return 12;
+    return 13;
 }
 
 } // namespace
@@ -81,6 +83,7 @@ void Frame::add_supports() {
         shoe->invalidate_geometry();
         add_element(shoe, grp);
         _element_stages.push_back(-1);
+        _element_ways.push_back({});
     }
 }
 
@@ -127,6 +130,7 @@ void Frame::add_members() {
         }
         add_element(elem, group_for(spec.family));
         _element_stages.push_back(spec.stage);
+        _element_ways.push_back(spec.ways);
     }
 }
 
@@ -156,6 +160,7 @@ void Frame::add_plates() {
             slab_grp = add_group("slabs");
         add_element(plate, is_wall ? wall_grp : slab_grp);
         _element_stages.push_back(spec.stage);
+        _element_ways.push_back({});
     }
 }
 
@@ -163,14 +168,24 @@ void Frame::add_blocks() {
     if (guide.blocks().empty())
         return;
 
-    std::shared_ptr<TreeNode> grp = add_group("masus");
+    std::map<std::string, std::shared_ptr<TreeNode>> groups;
     for (const BlockSpec& spec : guide.blocks()) {
+        const std::string gname = spec.family + "s";
+        std::map<std::string, std::shared_ptr<TreeNode>>::iterator it = groups.find(gname);
+        std::shared_ptr<TreeNode> grp;
+        if (it != groups.end()) {
+            grp = it->second;
+        } else {
+            grp = add_group(gname);
+            groups[gname] = grp;
+        }
         std::shared_ptr<NodeBlockElement> block = std::make_shared<NodeBlockElement>(
             std::vector<Polyline>{spec.bottom, spec.top},
             spec.family
         );
         add_element(block, grp);
         _element_stages.push_back(spec.stage);
+        _element_ways.push_back({});
     }
 }
 
@@ -196,8 +211,11 @@ AssemblyModule Frame::compute_assembly() const {
 
     std::vector<AssemblyModule> parts;
     parts.reserve(indices.size());
-    for (size_t idx : indices)
-        parts.push_back(AssemblyModule::part(elems[idx]));
+    for (size_t idx : indices) {
+        const std::vector<Vector> ways =
+            idx < _element_ways.size() ? _element_ways[idx] : std::vector<Vector>{};
+        parts.push_back(AssemblyModule::part(elems[idx], ways));
+    }
 
     return AssemblyModule::module(name, parts);
 }
