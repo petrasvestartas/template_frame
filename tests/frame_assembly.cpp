@@ -63,6 +63,36 @@ int main() {
     const wood_frame::Frame hasami_frame(wood_frame::FrameGuide(hasami_igeta), "hasami_kigumi_igeta");
     check_template(hasami_frame, hasami_frame.elements().size());
 
+    // European & Alpine historic roof and barn frames
+    const wood_frame::Frame hammerbeam_frame(wood_frame::FrameGuide(wood_frame::HammerbeamFrame{}), "hammerbeam_hall_frame");
+    check_template(hammerbeam_frame, hammerbeam_frame.elements().size());
+    const wood_frame::Frame cruck_frame(wood_frame::FrameGuide(wood_frame::CruckFrame{}), "cruck_blade_barn");
+    check_template(cruck_frame, cruck_frame.elements().size());
+    const wood_frame::Frame liegender_frame(wood_frame::FrameGuide(wood_frame::LiegenderStuhlFrame{}), "liegender_dachstuhl_frame");
+    check_template(liegender_frame, liegender_frame.elements().size());
+    const wood_frame::Frame aisled_frame(wood_frame::FrameGuide(wood_frame::AisledBarnFrame{}), "aisled_tithe_barn");
+    check_template(aisled_frame, aisled_frame.elements().size());
+
+    // Vernacular wall-and-roof timber framing systems
+    const wood_frame::Frame fachwerk_frame(wood_frame::FrameGuide(wood_frame::FachwerkFrame{}), "jettied_fachwerk_frame");
+    check_template(fachwerk_frame, fachwerk_frame.elements().size());
+    const wood_frame::Frame blockbau_frame(wood_frame::FrameGuide(wood_frame::AlpineBlockbauFrame{}), "alpine_strickbau_chalet");
+    check_template(blockbau_frame, blockbau_frame.elements().size());
+    const wood_frame::Frame stavkirke_frame(wood_frame::FrameGuide(wood_frame::StavkirkeFrame{}), "nordic_stavkirke_frame");
+    check_template(stavkirke_frame, stavkirke_frame.elements().size());
+    const wood_frame::Frame gassho_frame(wood_frame::FrameGuide(wood_frame::GasshoZukuriFrame{}), "gassho_zukuri_minka");
+    check_template(gassho_frame, gassho_frame.elements().size());
+
+    // East Asian monumental & contemporary CNC skeleton systems
+    const wood_frame::Frame tailiang_frame(wood_frame::FrameGuide(wood_frame::TailiangPalaceFrame{}), "chinese_tailiang_hall");
+    check_template(tailiang_frame, tailiang_frame.elements().size());
+    const wood_frame::Frame kakezukuri_frame(wood_frame::FrameGuide(wood_frame::KakezukuriStageFrame{}), "kakezukuri_cliff_stage");
+    check_template(kakezukuri_frame, kakezukuri_frame.elements().size());
+    const wood_frame::Frame cruciform_frame(wood_frame::FrameGuide(wood_frame::CruciformSkeletonFrame{}), "cruciform_cluster_skeleton");
+    check_template(cruciform_frame, cruciform_frame.elements().size());
+    const wood_frame::Frame forked_frame(wood_frame::FrameGuide(wood_frame::ForkedColumnFrame{}), "forked_column_skeleton");
+    check_template(forked_frame, forked_frame.elements().size());
+
     std::cout << "frame_assembly: passed" << std::endl;
     return 0;
 }

@@ -9,23 +9,23 @@ namespace wood_frame {
 namespace {
 
 int family_rank(const std::string& name) {
-    if (name == "support" || name == "soseki")
+    if (name == "support" || name == "soseki" || name == "sill")
         return 0;
-    if (name == "column" || name == "hashira")
+    if (name == "column" || name == "hashira" || name == "cruck" || name == "stave")
         return 1;
-    if (name == "nuki" || name == "engawa_deck")
+    if (name == "nuki" || name == "engawa_deck" || name == "log")
         return 2;
-    if (name == "daiwa" || name == "masu")
+    if (name == "daiwa" || name == "masu" || name == "brace")
         return 3;
     if (name == "slab_bottom")
         return 4;
     if (name == "wall")
         return 5;
-    if (name == "hijiki" || name == "keta" || name == "wagoya_beam" || name == "igeta_beam")
+    if (name == "hijiki" || name == "keta" || name == "wagoya_beam" || name == "igeta_beam" || name == "beam")
         return 6;
-    if (name == "chord_bottom")
+    if (name == "chord_bottom" || name == "collar" || name == "joist")
         return 7;
-    if (name == "post" || name == "wagoya_post")
+    if (name == "post" || name == "wagoya_post" || name == "strut")
         return 8;
     if (name == "hanegi" || name == "wagoya_purlin")
         return 9;

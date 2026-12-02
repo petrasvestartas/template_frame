@@ -226,6 +226,29 @@ int main() {
             Frame(FrameGuide(hasami_igeta), "hasami_kigumi_igeta")
         );
 
+        // 7. European & Alpine historic roof and barn frames.
+        verify_frame("hammerbeam_hall_frame", Frame(FrameGuide(HammerbeamFrame{}), "hammerbeam_hall_frame"));
+        verify_frame("cruck_blade_barn", Frame(FrameGuide(CruckFrame{}), "cruck_blade_barn"));
+        verify_frame(
+            "liegender_dachstuhl_frame", Frame(FrameGuide(LiegenderStuhlFrame{}), "liegender_dachstuhl_frame")
+        );
+        verify_frame("aisled_tithe_barn", Frame(FrameGuide(AisledBarnFrame{}), "aisled_tithe_barn"));
+
+        // 8. Vernacular wall-and-roof timber framing systems.
+        verify_frame("jettied_fachwerk_frame", Frame(FrameGuide(FachwerkFrame{}), "jettied_fachwerk_frame"));
+        verify_frame("alpine_strickbau_chalet", Frame(FrameGuide(AlpineBlockbauFrame{}), "alpine_strickbau_chalet"));
+        verify_frame("nordic_stavkirke_frame", Frame(FrameGuide(StavkirkeFrame{}), "nordic_stavkirke_frame"));
+        verify_frame("gassho_zukuri_minka", Frame(FrameGuide(GasshoZukuriFrame{}), "gassho_zukuri_minka"));
+
+        // 9. East Asian monumental & contemporary CNC skeleton systems.
+        verify_frame("chinese_tailiang_hall", Frame(FrameGuide(TailiangPalaceFrame{}), "chinese_tailiang_hall"));
+        verify_frame("kakezukuri_cliff_stage", Frame(FrameGuide(KakezukuriStageFrame{}), "kakezukuri_cliff_stage"));
+        verify_frame(
+            "cruciform_cluster_skeleton",
+            Frame(FrameGuide(CruciformSkeletonFrame{}), "cruciform_cluster_skeleton")
+        );
+        verify_frame("forked_column_skeleton", Frame(FrameGuide(ForkedColumnFrame{}), "forked_column_skeleton"));
+
         std::cout << "frame checks passed" << std::endl;
         return 0;
     } catch (const std::exception& e) {

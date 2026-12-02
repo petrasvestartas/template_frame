@@ -338,6 +338,205 @@ struct IgetaCrossedFrame {
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
+// European & Alpine Historic Roof & Barn Frames (Hewett 1980; Kolb 2024 B10)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Medieval English Gothic open *hammerbeam* hall frame eliminating the main tie-beam via arch-braced projecting hammerbeams and hammer-posts.
+struct HammerbeamFrame {
+    double span = 9600.0; // Clear hall span between outer wall post centerlines along X.
+    double wall_height = 4200.0; // Wall post height to underside of hammerbeams.
+    double roof_pitch = 0.85; // Steep Gothic roof rise-over-run (`~40 deg`).
+    double hammer_projection = 1850.0; // Inward cantilever of hammerbeams from wall centerline.
+    int bents = 4; // Number of principal hammerbeam bents along Y.
+    double bay_spacing = 4000.0; // Longitudinal bay spacing between bents.
+    double gable_overhang = 750.0; // Longitudinal purlin projection past end bents.
+    double eaves_overhang = 600.0; // Rafter eave overhang past outer wall line.
+    double post_size = 280.0; // Width/depth of wall posts and principal timber bents.
+    double beam_depth = 320.0; // Depth of hammerbeams and upper collar beams.
+    double rafter_width = 90.0; // Width of common rafters.
+    double rafter_depth = 150.0; // Depth of common rafters.
+    double rafter_spacing = 500.0; // Spacing of common rafters along Y.
+};
+
+/// Medieval curved *cruck* barn with full-height inward-arching blades, collar beam, spur ties, low aisle walls, and trench purlins.
+struct CruckFrame {
+    double span = 8400.0; // Total building width between outer aisle wall centerlines along X.
+    double cruck_foot_span = 6600.0; // Span between curved cruck blade feet on padstones.
+    double wall_height = 2600.0; // Outer wall-plate / spur-tie height.
+    double collar_height = 4400.0; // Elevation of halved collar beam tying the cruck blades.
+    double ridge_height = 6800.0; // Roof ridge soffit apex height.
+    int bents = 4; // Number of cruck bents along Y.
+    double bay_spacing = 4200.0; // Longitudinal bay spacing between cruck bents.
+    double gable_overhang = 700.0; // Longitudinal purlin projection past end bents.
+    double eaves_overhang = 550.0; // Rafter eave overhang past outer aisle walls.
+    double blade_width = 240.0; // Thickness of curved cruck blades along Y.
+    double blade_knee_depth = 460.0; // Horizontal depth of cruck blades at the elbow/knee.
+    double blade_tip_depth = 240.0; // Depth of cruck blades at foot and ridge saddle.
+    double rafter_spacing = 525.0; // Spacing of common rafters along Y.
+};
+
+/// Alpine / Central European *Liegender Dachstuhl* (inclined-strut purlin roof frame with twin *Zangen* collars and *Hängepfosten*, Kolb 2024 B10.40).
+struct LiegenderStuhlFrame {
+    double span = 9600.0; // Exterior wall post span along X.
+    double wall_height = 3000.0; // Ground storey height to underside of *Bundbalken* tie beams.
+    double roof_pitch = 0.72; // Roof slope rise-over-run (`~36 deg`).
+    int bents = 4; // Number of principal *Bundgespärre* bents along Y.
+    double bay_spacing = 4000.0; // Longitudinal bay spacing between bents.
+    double gable_overhang = 800.0; // Longitudinal purlin projection past end bents.
+    double eaves_overhang = 850.0; // Eaves projection past exterior walls.
+    double post_size = 220.0; // Square exterior wall post width.
+    double tie_depth = 280.0; // Depth of transverse *Bundbalken* tie beams.
+    double strut_size = 200.0; // Cross-section size of raking *liegende Stuhlsäulen* and *Hängepfosten*.
+    double zange_width = 95.0; // Thickness of each twin *Zange* clamping collar cheek.
+    double zange_depth = 220.0; // Depth of twin *Zangen* clamping collars.
+    double rafter_spacing = 500.0; // Spacing of *Sparren* common rafters along Y.
+};
+
+/// Medieval three-aisled tithe barn (*Dreischiffige Hallenscheune*) with tall nave arcade posts, knee-braced arcade plates, queen-post attic, and sweeping aisles.
+struct AisledBarnFrame {
+    double nave_span = 6400.0; // Central nave span between interior arcade post rows.
+    double aisle_span = 2600.0; // Side aisle width on each side of the nave.
+    double arcade_height = 5000.0; // Height to top of longitudinal arcade plates.
+    double roof_pitch = 0.78; // Continuous roof slope across nave and side aisles.
+    int bents = 4; // Number of transverse bents along Y.
+    double bay_spacing = 4400.0; // Longitudinal bay spacing between bents.
+    double gable_overhang = 750.0; // Longitudinal purlin projection past end bents.
+    double eaves_overhang = 650.0; // Rafter eave overhang past outer aisle walls.
+    double arcade_post_size = 290.0; // Square interior arcade post width.
+    double aisle_post_size = 210.0; // Square outer aisle wall post width.
+    double tie_depth = 300.0; // Depth of main nave tie beams.
+    double rafter_spacing = 550.0; // Spacing of common rafters along Y.
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Vernacular Wall-and-Roof Systems (Fachwerk, Blockbau, Stavkirke, Gasshō)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Jettied two-storey Central European half-timbered *Fachwerkbau* with sills, posts, *Streben*, *Andreaskreuze*, cantilevered jetty joists, and *Kehlbalkendach* (Kolb 2024 B4.20).
+struct FachwerkFrame {
+    double width_x = 6400.0; // Ground-floor frame width along X.
+    double length_y = 8000.0; // Ground-floor frame length along Y.
+    double ground_height = 2850.0; // Ground-storey height from sill bottom to floor joist soffit.
+    double upper_height = 2700.0; // Upper-storey height from jetty sill bottom to roof tie soffit.
+    double jetty_overhang = 520.0; // Outward *Vorkragung* overhang of upper storey on both eaves sides.
+    double roof_pitch = 0.88; // Steep *Kehlbalkendach* collar-rafter roof pitch.
+    double post_size = 180.0; // Square *Pfosten* / *Riegel* / *Streben* timber thickness.
+    double joist_depth = 210.0; // Depth of cantilevered floor and roof tie joists (*Balkenlage*).
+    double rafter_spacing = 615.0; // Spacing of floor joists and coupled collar rafters along Y.
+};
+
+/// Alpine / Tyrolean *Blockbau / Strickbau* interlocked squared-log chalet with *Gwätt* corner laps, framed openings, corbeled gable purlin brackets, and wide eaves (Kolb 2024 B4.10).
+struct AlpineBlockbauFrame {
+    double span_x = 6200.0; // Width between longitudinal log wall centerlines along X.
+    double length_y = 7400.0; // Length between transverse gable log wall centerlines along Y.
+    int wall_courses = 11; // Number of full perimeter horizontal log courses up to eaves.
+    double course_height = 220.0; // Vertical height of each squared log course.
+    double log_thickness = 170.0; // Wall thickness of squared logs.
+    double vorholz = 280.0; // Projecting *Gwätt* log end length past corner intersections.
+    double roof_pitch = 0.48; // Shallow Alpine chalet roof pitch (`~26 deg`).
+    double corbel_step = 210.0; // Outward step per upper gable course forming purlin brackets.
+    double gable_overhang = 1250.0; // Purlin projection past gable log walls along Y.
+    double eaves_overhang = 1150.0; // Rafter overhang past longitudinal log walls along X.
+    double rafter_spacing = 560.0; // Spacing of heavy Alpine *Sparren* rafters along Y.
+};
+
+/// Medieval Norwegian raised-nave *Stavkirke* mast frame with crossed *grunnstokker* ground-sill raft, tall continuous *staver* masts, ambulatory *svalgang*, and *saksesperrer* scissor roof.
+struct StavkirkeFrame {
+    double nave_span = 4600.0; // Central square/rectangular raised-nave mast span.
+    double aisle_width = 1550.0; // Surrounding ambulatory (*omgang / svalgang*) width on all four sides.
+    double aisle_height = 3100.0; // Outer ambulatory wall-plate height above ground.
+    double mast_height = 6800.0; // Total height of continuous inner *staver* mast columns.
+    double nave_roof_pitch = 1.15; // Steep Nordic upper nave roof slope (`~49 deg`).
+    int bays = 2; // Subdivisions per side of the central mast ring (`>= 2`).
+    double stave_size = 270.0; // Width/diameter of main *staver* mast columns.
+    double sill_depth = 260.0; // Depth of crossed *grunnstokker* ground sills.
+    double rafter_spacing = 540.0; // Spacing of nave scissor rafters along Y.
+};
+
+/// Japanese *Gasshō-zukuri* (`合掌造り`) snow-country farmhouse with *jikugumi* ground frame, projecting *chōna-bari* tie beams, and steep `~60 deg` multi-loft *sasu* A-frame.
+struct GasshoZukuriFrame {
+    double span = 8400.0; // Main hall span along X.
+    double ground_height = 2900.0; // Ground *hashira* height to *nokigeta* / *chōna-bari* seat.
+    double sasu_pitch = 1.58; // Steep snow-shedding *gasshō* A-frame pitch (`~58 deg`).
+    int loft_levels = 2; // Usable attic floor tiers (*yanaka-bari*) inside the *gasshō* triangle (`1..3`).
+    int bents = 4; // Number of structural bents along Y.
+    double bay_spacing = 3640.0; // Longitudinal spacing between bents (2 *ken*).
+    double gable_overhang = 910.0; // Purlin projection past end bents.
+    double eaves_overhang = 950.0; // Lower eave overhang past outer columns.
+    double column_size = 240.0; // Square *hashira* post width.
+    double hari_depth = 330.0; // Depth of heavy *chōna-bari* tie beams.
+    double sasu_size = 200.0; // Cross-section of primary *sasu* A-frame blades.
+    double rafter_spacing = 455.0; // Spacing of light roof rafters (*taruki* / *yanaka*) along Y.
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// East Asian Monumental & Contemporary CNC Skeleton Frames (Liang; Kolb B6)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Classical Chinese *Tailiang* (`抬梁`) tiered-beam hall with hypostyle columns, stacked transverse *liang* beams on *tuofeng* blocks, and *Juzhe* (`举折`) concave roof curve.
+struct TailiangPalaceFrame {
+    double moya_span = 5200.0; // Central core (*mingjian / neizhu*) span between tall inner *jin-zhu* columns.
+    double aisle_span = 2200.0; // Side aisle (*lang*) span from *jin-zhu* to outer *yan-zhu* eaves columns.
+    double eaves_height = 3400.0; // Outer *yan-zhu* eaves purlin soffit height.
+    double base_pitch = 0.34; // Gentle lower eave slope (`juzhe` outer segment).
+    double mid_pitch = 0.50; // Intermediate roof slope (`juzhe` middle segment).
+    double ridge_pitch = 0.68; // Steep upper roof slope approaching the ridge (`juzhe` crown segment).
+    int bents = 4; // Number of transverse *tailiang* bents along Y.
+    double bay_spacing = 3800.0; // Longitudinal bay spacing between bents.
+    double gable_overhang = 950.0; // Longitudinal purlin projection past end bents.
+    double eaves_overhang = 1350.0; // Deep飞檐 (*feiyan*) eaves projection past outer columns.
+    double column_size = 260.0; // Column width of *jin-zhu* and *yan-zhu* pillars.
+    double beam_depth = 280.0; // Depth of tiered *liang* beams.
+    double rafter_spacing = 475.0; // Spacing of segmented *chuan* rafters along Y.
+};
+
+/// Japanese *Kakezukuri* (`懸造り`) stepped cliff-side lattice stage (Kiyomizu-dera type) with tall graduated *tsuka-bashira* stilts laced by multi-tier X/Y *nuki* under an overhanging *butai* deck.
+struct KakezukuriStageFrame {
+    int bays_x = 3; // Number of bays stepping down the cliff slope along +X (`>= 2`).
+    int bays_y = 3; // Number of bays along the hillside contour Y (`>= 2`).
+    double bay_x = 2730.0; // Transverse bay spacing along X (1.5 *ken*).
+    double bay_y = 3185.0; // Longitudinal bay spacing along Y (1.75 *ken*).
+    double upslope_height = 2600.0; // Shortest stilt height at upslope row `ix = 0` below stage beams.
+    double slope_drop_per_bay = 1650.0; // Hillside elevation drop per bay along +X (`z_ground <= 0` shifted to `>= 0`).
+    double stage_cantilever = 1450.0; // Downslope overhanging *butai* stage cantilever past outermost stilt row.
+    int nuki_levels = 3; // Number of horizontal X/Y *nuki* bracing horizons through the stilt forest.
+    double column_size = 250.0; // Width of tall *tsuka-bashira* stilt pillars.
+    double beam_depth = 270.0; // Depth of primary *butai* stage girders.
+    double balustrade_height = 960.0; // Height of perimeter wooden stage railing (*kōran*).
+};
+
+/// Contemporary CNC multi-storey four-part cruciform column & continuous two-way beam skeleton (Kolb 2024 B6.43, *Swatch Campus / Tamedia* type).
+struct CruciformSkeletonFrame {
+    int bays_x = 2; // Number of structural bays along X (`>= 1`).
+    int bays_y = 2; // Number of structural bays along Y (`>= 1`).
+    double bay_x = 4800.0; // Grid spacing along X.
+    double bay_y = 4800.0; // Grid spacing along Y.
+    int storeys = 3; // Number of suspended floor/roof storeys (`>= 1`).
+    double storey_height = 3300.0; // Floor-to-floor storey height.
+    double cantilever = 900.0; // Perimeter overhang of continuous X and Y beams past outer column clusters.
+    double stem_size = 130.0; // Square cross-section of each of the 4 stems per cruciform column cluster.
+    double channel_width = 140.0; // Clear central X/Y channel width (= width of continuous beams threading through).
+    double beam_depth = 280.0; // Depth of continuous X and Y primary beams.
+    double joist_spacing = 1200.0; // Spacing of flush secondary floor joists between beams.
+};
+
+/// Contemporary multi-storey forked / twin-cheek column skeleton (*Gabelstütze / Zangenstütze*, Kolb 2024 B6.42 & B6.47) with infill bearing blocks and diagonal wind bracing.
+struct ForkedColumnFrame {
+    int bays_x = 2; // Number of primary girder spans along X (`>= 1`).
+    int bays_y = 3; // Number of secondary joist bays along Y (`>= 1`).
+    double bay_x = 5600.0; // Span of continuous primary girders along X.
+    double bay_y = 4200.0; // Spacing of forked column bents along Y.
+    int storeys = 3; // Number of storeys (`>= 1`).
+    double storey_height = 3300.0; // Floor-to-floor storey height.
+    double cantilever = 850.0; // Overhang of continuous primary girders past outer forked columns.
+    double cheek_width = 110.0; // Thickness along Y of each twin column cheek.
+    double cheek_depth = 280.0; // Depth along X of each twin column cheek.
+    double beam_width = 150.0; // Width of continuous primary girders passing between the twin cheeks.
+    double beam_depth = 340.0; // Depth of continuous primary girders.
+    double joist_spacing = 1050.0; // Spacing of secondary longitudinal floor joists along X.
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
 // FrameGuide
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -381,6 +580,24 @@ public:
     explicit FrameGuide(const HanegiLeverFrame& design, double offset_x = 0.0);
     explicit FrameGuide(const KumimonoBracketFrame& design, double offset_x = 0.0);
     explicit FrameGuide(const IgetaCrossedFrame& design, double offset_x = 0.0);
+
+    /// European & Alpine historic roof and barn frames: Gothic hammerbeam, curved cruck, *Liegender Dachstuhl*, and three-aisled barn.
+    explicit FrameGuide(const HammerbeamFrame& design, double offset_x = 0.0);
+    explicit FrameGuide(const CruckFrame& design, double offset_x = 0.0);
+    explicit FrameGuide(const LiegenderStuhlFrame& design, double offset_x = 0.0);
+    explicit FrameGuide(const AisledBarnFrame& design, double offset_x = 0.0);
+
+    /// Vernacular wall-and-roof systems: jettied *Fachwerk*, Alpine *Blockbau*, Norwegian *Stavkirke*, and Japanese *Gasshō-zukuri*.
+    explicit FrameGuide(const FachwerkFrame& design, double offset_x = 0.0);
+    explicit FrameGuide(const AlpineBlockbauFrame& design, double offset_x = 0.0);
+    explicit FrameGuide(const StavkirkeFrame& design, double offset_x = 0.0);
+    explicit FrameGuide(const GasshoZukuriFrame& design, double offset_x = 0.0);
+
+    /// East Asian monumental & contemporary CNC skeleton systems: Chinese *Tailiang*, *Kakezukuri* cliff stage, cruciform cluster, and forked column.
+    explicit FrameGuide(const TailiangPalaceFrame& design, double offset_x = 0.0);
+    explicit FrameGuide(const KakezukuriStageFrame& design, double offset_x = 0.0);
+    explicit FrameGuide(const CruciformSkeletonFrame& design, double offset_x = 0.0);
+    explicit FrameGuide(const ForkedColumnFrame& design, double offset_x = 0.0);
 
     /// Pinned base shoes of the frame.
     const std::vector<SupportSpec>& supports() const {
