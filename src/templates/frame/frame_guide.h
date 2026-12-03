@@ -601,18 +601,8 @@ struct SukiyaTeahouseFrame {
 // ═══════════════════════════════════════════════════════════════════════════
 
 /// Geometric guide of a section-active timber frame or cellular box-frame structure.
-class FrameGuide : public wood_session::WoodSession {
+class FrameGuide {
 public:
-    /// A guide from explicit support, member, and plate tables, translated along x by offset_x.
-    FrameGuide(
-        const std::vector<SupportSpec>& supports,
-        const std::vector<MemberSpec>& members,
-        const std::vector<PlateSpec>& plates,
-        double offset_x = 0.0,
-        const std::string& name = "frame_guide",
-        const std::vector<BlockSpec>& blocks = {}
-    );
-
     /// Portal, gable, articulated, and tiered hinged frames (Engel §3.2).
     explicit FrameGuide(const TwoHingedPortal& design, double offset_x = 0.0);
     explicit FrameGuide(const ThreeHingedGable& design, double offset_x = 0.0);
@@ -695,7 +685,6 @@ private:
     std::vector<BlockSpec> _blocks;
 
     void shift_x(double dx);
-    void draw();
 };
 
 // ═══════════════════════════════════════════════════════════════════════════

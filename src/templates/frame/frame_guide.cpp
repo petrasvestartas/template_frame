@@ -272,7 +272,6 @@ void append_vierendeel_elevation(
 
     const double z_post_0 = z0 + chord_depth;
     const double z_post_1 = z1 - chord_depth;
-    const Vector across(-along[1], along[0], 0.0);
     for (size_t i = 0; i < post_centers.size(); ++i) {
         const double pw = i < post_widths.size() ? post_widths[i] : post_widths.back();
         const Point p_xy = origin + along * post_centers[i];
@@ -293,7 +292,6 @@ void append_vierendeel_elevation(
     members.push_back(
         make_straight_member(t_start, t_end, thickness, chord_depth, Z, {}, "chord_top", stage_base + 2)
     );
-    (void)across;
 }
 
 /// Appends a tubular cellular CLT box-frame unit (`Plattenrahmen`): bottom slab `[z0, z0+t]`, two side walls `[z0+t, z1-t]`, top slab `[z1-t, z1]`.
@@ -443,24 +441,6 @@ FrameDesign::FrameDesign(const std::string& name_in, const std::function<FrameGu
     : name(name_in),
       make(make_in) {}
 
-FrameGuide::FrameGuide(
-    const std::vector<SupportSpec>& supports_in,
-    const std::vector<MemberSpec>& members_in,
-    const std::vector<PlateSpec>& plates_in,
-    double offset_x,
-    const std::string& name_in,
-    const std::vector<BlockSpec>& blocks_in
-)
-    : WoodSession(name_in),
-      _supports(supports_in),
-      _members(members_in),
-      _plates(plates_in),
-      _blocks(blocks_in) {
-    if (std::abs(offset_x) > 1e-6)
-        shift_x(offset_x);
-    draw();
-}
-
 void FrameGuide::shift_x(double dx) {
     const Xform xf = Xform::translation(dx, 0.0, 0.0);
     for (SupportSpec& s : _supports)
@@ -487,19 +467,6 @@ void FrameGuide::shift_x(double dx) {
     for (BlockSpec& b : _blocks) {
         b.bottom = b.bottom.transformed(xf);
         b.top = b.top.transformed(xf);
-    }
-}
-
-void FrameGuide::draw() {
-    std::shared_ptr<TreeNode> axis_grp = add_group("axes");
-    for (const MemberSpec& m : _members)
-        add_polyline(Polyline({m.axis.start(), m.axis.end()}), axis_grp);
-    if (!_plates.empty() || !_blocks.empty()) {
-        std::shared_ptr<TreeNode> plate_grp = add_group("outlines");
-        for (const PlateSpec& p : _plates)
-            add_polyline(p.top, plate_grp);
-        for (const BlockSpec& b : _blocks)
-            add_polyline(b.top, plate_grp);
     }
 }
 
@@ -536,8 +503,7 @@ double FrameGuide::span_x() const {
 // Group 1 & 2: Portal, Gable, Articulated & Tiered Frames (Engel §3.2)
 // ═══════════════════════════════════════════════════════════════════════════
 
-FrameGuide::FrameGuide(const TwoHingedPortal& d, double offset_x)
-    : WoodSession("two_hinged_portal") {
+FrameGuide::FrameGuide(const TwoHingedPortal& d, double offset_x) {
     const double s_haunch = 0.28 * d.span;
     for (int b = 0; b < d.bents; ++b) {
         const double yc = b * d.bay_spacing;
@@ -577,11 +543,9 @@ FrameGuide::FrameGuide(const TwoHingedPortal& d, double offset_x)
     append_flat_roof_purlins(_members, 0.0, d.span, d.bents, d.bay_spacing, d.width, d.height, d.purlin_spacing, 2);
     if (std::abs(offset_x) > 1e-6)
         shift_x(offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const ThreeHingedGable& d, double offset_x)
-    : WoodSession("three_hinged_gable") {
+FrameGuide::FrameGuide(const ThreeHingedGable& d, double offset_x) {
     const double half = 0.5 * d.span;
     const double rise = d.ridge_height - d.eaves_height;
     const double slope = rise / half;
@@ -659,11 +623,9 @@ FrameGuide::FrameGuide(const ThreeHingedGable& d, double offset_x)
     }
     if (std::abs(offset_x) > 1e-6)
         shift_x(offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const ArticulatedTFrame& d, double offset_x)
-    : WoodSession("cantilever_t_frame") {
+FrameGuide::FrameGuide(const ArticulatedTFrame& d, double offset_x) {
     const double total_w = 2.0 * d.bay_span;
     const double x_mid = d.bay_span;
     const double x_hl = d.hinge_offset;
@@ -751,11 +713,9 @@ FrameGuide::FrameGuide(const ArticulatedTFrame& d, double offset_x)
     append_flat_roof_purlins(_members, 0.0, total_w, d.bents, d.bay_spacing, d.width, d.height, 2250.0, 3);
     if (std::abs(offset_x) > 1e-6)
         shift_x(offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const DoubledColumnCantilever& d, double offset_x)
-    : WoodSession("doubled_column_cantilever") {
+FrameGuide::FrameGuide(const DoubledColumnCantilever& d, double offset_x) {
     const double x_c0 = d.cantilever;
     const double x_c1 = d.cantilever + d.spine_span;
     const double total_w = 2.0 * d.cantilever + d.spine_span;
@@ -792,11 +752,9 @@ FrameGuide::FrameGuide(const DoubledColumnCantilever& d, double offset_x)
     append_flat_roof_purlins(_members, 0.0, total_w, d.bents, d.bay_spacing, d.width, d.height, d.purlin_spacing, 2);
     if (std::abs(offset_x) > 1e-6)
         shift_x(offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const CoupledTwoHinged& d, double offset_x)
-    : WoodSession("coupled_two_hinged") {
+FrameGuide::FrameGuide(const CoupledTwoHinged& d, double offset_x) {
     const double x_in_l = d.hall_span;
     const double x_mid = d.hall_span + d.corridor_cantilever;
     const double x_in_r = x_mid + d.corridor_cantilever;
@@ -893,11 +851,9 @@ FrameGuide::FrameGuide(const CoupledTwoHinged& d, double offset_x)
     }
     if (std::abs(offset_x) > 1e-6)
         shift_x(offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const CoupledThreeHinged& d, double offset_x)
-    : WoodSession("coupled_three_hinged") {
+FrameGuide::FrameGuide(const CoupledThreeHinged& d, double offset_x) {
     const double half = 0.5 * d.bay_span;
     const double total_w = d.columns_per_bent * d.bay_span;
 
@@ -945,11 +901,9 @@ FrameGuide::FrameGuide(const CoupledThreeHinged& d, double offset_x)
     }
     if (std::abs(offset_x) > 1e-6)
         shift_x(offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const TieredClerestoryHall& d, double offset_x)
-    : WoodSession("tiered_clerestory_hall") {
+FrameGuide::FrameGuide(const TieredClerestoryHall& d, double offset_x) {
     // Lower portals `[0, side_span]` + inward cantilever, and `[total_w - side_span, total_w]` + inward cantilever.
     const double gap_mid = d.upper_span - 2.0 * (0.5 * d.inward_cantilever);
     const double x_tip_l = d.side_span + d.inward_cantilever;
@@ -1042,11 +996,9 @@ FrameGuide::FrameGuide(const TieredClerestoryHall& d, double offset_x)
     append_flat_roof_purlins(_members, x_up_l, x_up_r, d.bents, d.bay_spacing, d.width, d.lower_height + d.upper_height, 2200.0, 12);
     if (std::abs(offset_x) > 1e-6)
         shift_x(offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const TieredOutwardHall& d, double offset_x)
-    : WoodSession("tiered_outward_hall") {
+FrameGuide::FrameGuide(const TieredOutwardHall& d, double offset_x) {
     const double total_w = d.lower_span + 2.0 * d.outward_cantilever;
     const double x_c0 = d.outward_cantilever;
     const double x_c1 = d.outward_cantilever + d.lower_span;
@@ -1122,15 +1074,13 @@ FrameGuide::FrameGuide(const TieredOutwardHall& d, double offset_x)
     append_flat_roof_purlins(_members, x_up_l, x_up_r, d.bents, d.bay_spacing, d.width, d.lower_height + d.upper_height, 2400.0, 12);
     if (std::abs(offset_x) > 1e-6)
         shift_x(offset_x);
-    draw();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Group 3: Multi-Panel Vierendeel Frames (Engel §3.2, pp. 194-199)
 // ═══════════════════════════════════════════════════════════════════════════
 
-FrameGuide::FrameGuide(const ColumnGradatedVierendeel& d, double offset_x)
-    : WoodSession("column_gradated_vierendeel") {
+FrameGuide::FrameGuide(const ColumnGradatedVierendeel& d, double offset_x) {
     const int n_p = std::max(3, d.panels);
     std::vector<double> centers(static_cast<size_t>(n_p + 1), 0.0);
     std::vector<double> widths(static_cast<size_t>(n_p + 1), d.min_post_width);
@@ -1166,11 +1116,9 @@ FrameGuide::FrameGuide(const ColumnGradatedVierendeel& d, double offset_x)
     append_between_bent_ties(_members, centers, d.bents, d.bay_spacing, d.thickness, z1, 4);
     if (std::abs(offset_x) > 1e-6)
         shift_x(offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const BayGradatedVierendeel& d, double offset_x)
-    : WoodSession("bay_gradated_vierendeel") {
+FrameGuide::FrameGuide(const BayGradatedVierendeel& d, double offset_x) {
     const std::vector<double> bays = symmetric_gradated_bays(d.span - d.post_width, d.panels, d.end_bay_ratio);
     std::vector<double> centers = {0.5 * d.post_width};
     for (double bw : bays)
@@ -1192,11 +1140,9 @@ FrameGuide::FrameGuide(const BayGradatedVierendeel& d, double offset_x)
     append_between_bent_ties(_members, centers, 2, d.hall_depth, d.thickness, z1, 4);
     if (std::abs(offset_x) > 1e-6)
         shift_x(offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const ConcentricVierendeelGrid& d, double offset_x)
-    : WoodSession("concentric_vierendeel_grid") {
+FrameGuide::FrameGuide(const ConcentricVierendeelGrid& d, double offset_x) {
     // 6 x 6 bays (`cell = size / 6`): four primary Vierendeel lines at `0, 2*cell, 4*cell, 6*cell` in BOTH X and Y on 8 perimeter columns!
     const double cell = d.size / 6.0;
     const double ht = 0.5 * d.thickness;
@@ -1261,11 +1207,9 @@ FrameGuide::FrameGuide(const ConcentricVierendeelGrid& d, double offset_x)
     }
     if (std::abs(offset_x) > 1e-6)
         shift_x(offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const CrosswiseStackedVierendeel& d, double offset_x)
-    : WoodSession("crosswise_stacked_vierendeel") {
+FrameGuide::FrameGuide(const CrosswiseStackedVierendeel& d, double offset_x) {
     const double cell = d.length / static_cast<double>(d.panels);
     const double ht = 0.5 * d.thickness;
     std::vector<double> posts;
@@ -1308,15 +1252,13 @@ FrameGuide::FrameGuide(const CrosswiseStackedVierendeel& d, double offset_x)
     }
     if (std::abs(offset_x) > 1e-6)
         shift_x(offset_x);
-    draw();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Group 4: Cellular Slab Box Frames (`Plattenrahmen`, Engel §3.4, p. 209)
 // ═══════════════════════════════════════════════════════════════════════════
 
-FrameGuide::FrameGuide(const OpenBoxFrames& d, double offset_x)
-    : WoodSession("open_box_frames") {
+FrameGuide::FrameGuide(const OpenBoxFrames& d, double offset_x) {
     const double t = d.thickness;
     // Three adjacent ground open box portals along X (`2` rows deep along Y), plus a raised central cross-box (Engel p209-01 #1).
     for (int row = 0; row < 2; ++row) {
@@ -1344,11 +1286,9 @@ FrameGuide::FrameGuide(const OpenBoxFrames& d, double offset_x)
     );
     if (std::abs(offset_x) > 1e-6)
         shift_x(offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const ClosedPilotisBox& d, double offset_x)
-    : WoodSession("closed_pilotis_box") {
+FrameGuide::FrameGuide(const ClosedPilotisBox& d, double offset_x) {
     // Ground pilotis columns supporting two parallel long perforated CLT box tubes linked by two cross-boxes (Engel p209-01 #2).
     const double t = d.thickness;
     const double y_a = 0.0;
@@ -1390,11 +1330,9 @@ FrameGuide::FrameGuide(const ClosedPilotisBox& d, double offset_x)
     }
     if (std::abs(offset_x) > 1e-6)
         shift_x(offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const CantileveredMultiBox& d, double offset_x)
-    : WoodSession("cantilevered_multi_box") {
+FrameGuide::FrameGuide(const CantileveredMultiBox& d, double offset_x) {
     const double t = d.thickness;
     const double w = d.tube_width;
     const double h = d.box_height;
@@ -1415,11 +1353,9 @@ FrameGuide::FrameGuide(const CantileveredMultiBox& d, double offset_x)
 
     if (std::abs(offset_x) > 1e-6)
         shift_x(offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const CrosswiseStackedBoxes& d, double offset_x)
-    : WoodSession("crosswise_stacked_boxes") {
+FrameGuide::FrameGuide(const CrosswiseStackedBoxes& d, double offset_x) {
     const double t = d.thickness;
     const double w = d.tube_width;
     const double L = d.length;
@@ -1446,7 +1382,6 @@ FrameGuide::FrameGuide(const CrosswiseStackedBoxes& d, double offset_x)
     }
     if (std::abs(offset_x) > 1e-6)
         shift_x(offset_x);
-    draw();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1864,8 +1799,7 @@ void push_unique_coord(std::vector<double>& coords, double v, double tol) {
 
 } // namespace
 
-FrameGuide::FrameGuide(const WagoyaRoofFrame& d, double offset_x)
-    : WoodSession("wagoya_roof_frame") {
+FrameGuide::FrameGuide(const WagoyaRoofFrame& d, double offset_x) {
 
     const int n_bents = std::max(2, d.bents);
     const int n_pb = std::max(2, d.purlin_bays);
@@ -2222,11 +2156,9 @@ FrameGuide::FrameGuide(const WagoyaRoofFrame& d, double offset_x)
 
     if (std::abs(offset_x) > 1e-6)
         shift_x(offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const HanegiLeverFrame& d, double offset_x)
-    : WoodSession("hanegi_lever_frame") {
+FrameGuide::FrameGuide(const HanegiLeverFrame& d, double offset_x) {
 
     const int n_bents = std::max(2, d.bents);
     const int sub = std::max(1, d.levers_per_bay);
@@ -2729,11 +2661,9 @@ FrameGuide::FrameGuide(const HanegiLeverFrame& d, double offset_x)
     // Shift local origin so leftmost point starts near `x = 0` before applying `offset_x`.
     const double x_leftmost = d.double_sided ? (x_wall_l - u_eave) : (x_moya_l - 1150.0);
     shift_x(-x_leftmost + offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const KumimonoBracketFrame& d, double offset_x)
-    : WoodSession("kumimono_bracket_frame") {
+FrameGuide::FrameGuide(const KumimonoBracketFrame& d, double offset_x) {
 
     const int nx = std::max(1, d.bays_x);
     const int ny = std::max(1, d.bays_y);
@@ -3209,11 +3139,9 @@ FrameGuide::FrameGuide(const KumimonoBracketFrame& d, double offset_x)
     }
 
     shift_x(-gx0 + offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const IgetaCrossedFrame& d, double offset_x)
-    : WoodSession("igeta_crossed_frame") {
+FrameGuide::FrameGuide(const IgetaCrossedFrame& d, double offset_x) {
 
     const int nx = std::max(1, d.bays_x);
     const int ny = std::max(1, d.bays_y);
@@ -3524,7 +3452,6 @@ FrameGuide::FrameGuide(const IgetaCrossedFrame& d, double offset_x)
     }
 
     shift_x(-bx0 + offset_x);
-    draw();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -3663,8 +3590,7 @@ void append_longitudinal_knee_braces(
 
 } // namespace
 
-FrameGuide::FrameGuide(const HammerbeamFrame& d, double offset_x)
-    : WoodSession("hammerbeam_hall_frame") {
+FrameGuide::FrameGuide(const HammerbeamFrame& d, double offset_x) {
 
     const int n_bents = std::max(2, d.bents);
     const double p = std::max(0.45, d.roof_pitch);
@@ -3881,11 +3807,9 @@ FrameGuide::FrameGuide(const HammerbeamFrame& d, double offset_x)
     }
 
     shift_x(-x_eave_l + offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const CruckFrame& d, double offset_x)
-    : WoodSession("cruck_blade_barn") {
+FrameGuide::FrameGuide(const CruckFrame& d, double offset_x) {
 
     const int n_bents = std::max(2, d.bents);
     const double x_mid = 0.5 * d.span;
@@ -4072,11 +3996,9 @@ FrameGuide::FrameGuide(const CruckFrame& d, double offset_x)
     }
 
     shift_x(-x_eave_l + offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const LiegenderStuhlFrame& d, double offset_x)
-    : WoodSession("liegender_dachstuhl_frame") {
+FrameGuide::FrameGuide(const LiegenderStuhlFrame& d, double offset_x) {
 
     const int n_bents = std::max(2, d.bents);
     const double p = std::max(0.45, d.roof_pitch);
@@ -4269,11 +4191,9 @@ FrameGuide::FrameGuide(const LiegenderStuhlFrame& d, double offset_x)
     }
 
     shift_x(-x_eave_l + offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const AisledBarnFrame& d, double offset_x)
-    : WoodSession("aisled_tithe_barn") {
+FrameGuide::FrameGuide(const AisledBarnFrame& d, double offset_x) {
 
     const int n_bents = std::max(2, d.bents);
     const double p = std::max(0.45, d.roof_pitch);
@@ -4468,7 +4388,6 @@ FrameGuide::FrameGuide(const AisledBarnFrame& d, double offset_x)
     }
 
     shift_x(-x_eave_l + offset_x);
-    draw();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -4883,8 +4802,7 @@ void append_fachwerk_storey(
 
 } // namespace
 
-FrameGuide::FrameGuide(const FachwerkFrame& d, double offset_x)
-    : WoodSession("jettied_fachwerk_frame") {
+FrameGuide::FrameGuide(const FachwerkFrame& d, double offset_x) {
 
     const double pw = d.post_size;
     const double z_plinth = 130.0;
@@ -5013,11 +4931,9 @@ FrameGuide::FrameGuide(const FachwerkFrame& d, double offset_x)
     }
 
     shift_x(-(ux0 - 380.0) + offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const AlpineBlockbauFrame& d, double offset_x)
-    : WoodSession("alpine_strickbau_chalet") {
+FrameGuide::FrameGuide(const AlpineBlockbauFrame& d, double offset_x) {
 
     const int n_wall = std::max(7, d.wall_courses);
     const double t = d.log_thickness;
@@ -5242,11 +5158,9 @@ FrameGuide::FrameGuide(const AlpineBlockbauFrame& d, double offset_x)
     }
 
     shift_x(-x_eave_l + offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const StavkirkeFrame& d, double offset_x)
-    : WoodSession("nordic_stavkirke_frame") {
+FrameGuide::FrameGuide(const StavkirkeFrame& d, double offset_x) {
 
     const int n_bays = std::max(2, d.bays);
     const double x_n0 = d.aisle_width;
@@ -5589,11 +5503,9 @@ FrameGuide::FrameGuide(const StavkirkeFrame& d, double offset_x)
     }
 
     shift_x(sill_tail + 120.0 + offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const GasshoZukuriFrame& d, double offset_x)
-    : WoodSession("gassho_zukuri_minka") {
+FrameGuide::FrameGuide(const GasshoZukuriFrame& d, double offset_x) {
 
     const int n_bents = std::max(2, d.bents);
     const int n_lofts = std::clamp(d.loft_levels, 1, 3);
@@ -5806,15 +5718,13 @@ FrameGuide::FrameGuide(const GasshoZukuriFrame& d, double offset_x)
     }
 
     shift_x(-x_eave_l + offset_x);
-    draw();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Group 8: East Asian Monumental & Contemporary CNC Skeleton Frames
 // ═══════════════════════════════════════════════════════════════════════════
 
-FrameGuide::FrameGuide(const TailiangPalaceFrame& d, double offset_x)
-    : WoodSession("chinese_tailiang_hall") {
+FrameGuide::FrameGuide(const TailiangPalaceFrame& d, double offset_x) {
 
     const int n_bents = std::max(2, d.bents);
     const double total_w = 2.0 * d.aisle_span + d.moya_span;
@@ -6060,11 +5970,9 @@ FrameGuide::FrameGuide(const TailiangPalaceFrame& d, double offset_x)
     }
 
     shift_x(-x_eave_l + offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const KakezukuriStageFrame& d, double offset_x)
-    : WoodSession("kakezukuri_cliff_stage") {
+FrameGuide::FrameGuide(const KakezukuriStageFrame& d, double offset_x) {
 
     const int nx = std::max(2, d.bays_x);
     const int ny = std::max(2, d.bays_y);
@@ -6288,11 +6196,9 @@ FrameGuide::FrameGuide(const KakezukuriStageFrame& d, double offset_x)
     }
 
     shift_x(-x_stage_0 + offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const CruciformSkeletonFrame& d, double offset_x)
-    : WoodSession("cruciform_cluster_skeleton") {
+FrameGuide::FrameGuide(const CruciformSkeletonFrame& d, double offset_x) {
 
     const int nx = std::max(1, d.bays_x);
     const int ny = std::max(1, d.bays_y);
@@ -6431,11 +6337,9 @@ FrameGuide::FrameGuide(const CruciformSkeletonFrame& d, double offset_x)
     }
 
     shift_x(-bx0 + offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const ForkedColumnFrame& d, double offset_x)
-    : WoodSession("forked_column_skeleton") {
+FrameGuide::FrameGuide(const ForkedColumnFrame& d, double offset_x) {
 
     const int nx = std::max(1, d.bays_x);
     const int ny = std::max(1, d.bays_y);
@@ -6589,7 +6493,6 @@ FrameGuide::FrameGuide(const ForkedColumnFrame& d, double offset_x)
     }
 
     shift_x(-bx0 + offset_x);
-    draw();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -6710,9 +6613,6 @@ void append_pagoda_hip_roof(
             const double p_diag = p / sqrt2;
             const Vector u_tan = Vector(dir_xy[0], dir_xy[1], -p_diag).normalized();
             const Vector n_up = Vector(dir_xy[0] * p_diag, dir_xy[1] * p_diag, 1.0).normalized();
-
-            const double s_in = r_stop * sqrt2;
-            const double s_out = (r_eave + 90.0) * sqrt2;
             const Point p_in(
                 sx * r_stop,
                 sy * r_stop,
@@ -6727,8 +6627,6 @@ void append_pagoda_hip_roof(
             const Plane keep_in = Plane::from_point_normal(Point(sx * r_stop, sy * r_stop, 0.0), dir_xy);
             const Plane keep_out =
                 Plane::from_point_normal(Point(sx * (r_eave + 90.0), sy * (r_eave + 90.0), 0.0), -dir_xy);
-            (void)s_in;
-            (void)s_out;
             members.push_back(make_straight_member(
                 p_in - u_tan * ext + n_up * (0.5 * sumigi_d),
                 p_out + u_tan * ext + n_up * (0.5 * sumigi_d),
@@ -6787,8 +6685,7 @@ void append_pagoda_hip_roof(
 
 } // namespace
 
-FrameGuide::FrameGuide(const ToshodaijiKondoFrame& d, double offset_x)
-    : WoodSession("toshodaiji_kondo_section") {
+FrameGuide::FrameGuide(const ToshodaijiKondoFrame& d, double offset_x) {
 
     const int n_bents = std::max(2, d.bents);
     const double D = d.column_size;
@@ -7079,11 +6976,9 @@ FrameGuide::FrameGuide(const ToshodaijiKondoFrame& d, double offset_x)
     }
 
     shift_x(d.eave_overhang + offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const DaibutsuyoFrame& d, double offset_x)
-    : WoodSession("daibutsuyo_sashihijiki_hall") {
+FrameGuide::FrameGuide(const DaibutsuyoFrame& d, double offset_x) {
 
     const int n_bents = std::max(2, d.bents);
     const int n_st = std::clamp(d.sashi_tiers, 3, 6);
@@ -7294,11 +7189,9 @@ FrameGuide::FrameGuide(const DaibutsuyoFrame& d, double offset_x)
     }
 
     shift_x(-x_eave_l + offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const FiveStoreyPagodaFrame& d, double offset_x)
-    : WoodSession("horyuji_shinbashira_pagoda") {
+FrameGuide::FrameGuide(const FiveStoreyPagodaFrame& d, double offset_x) {
 
     const int n_tiers = std::clamp(d.tiers, 3, 5);
     const double p = std::max(0.32, d.roof_pitch);
@@ -7614,11 +7507,9 @@ FrameGuide::FrameGuide(const FiveStoreyPagodaFrame& d, double offset_x)
     ));
 
     shift_x(max_half_extent + offset_x);
-    draw();
 }
 
-FrameGuide::FrameGuide(const SukiyaTeahouseFrame& d, double offset_x)
-    : WoodSession("saan_sukiya_teahouse") {
+FrameGuide::FrameGuide(const SukiyaTeahouseFrame& d, double offset_x) {
 
     const double pw = d.post_size;
     const double z_soseki = 120.0;
@@ -7927,7 +7818,6 @@ FrameGuide::FrameGuide(const SukiyaTeahouseFrame& d, double offset_x)
     }
 
     shift_x(-x_eave_l + offset_x);
-    draw();
 }
 
 } // namespace wood_frame
